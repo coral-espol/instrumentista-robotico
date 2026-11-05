@@ -1,0 +1,19 @@
+running develop
+running egg_info
+writing surgical_assistant.egg-info/PKG-INFO
+writing dependency_links to surgical_assistant.egg-info/dependency_links.txt
+writing entry points to surgical_assistant.egg-info/entry_points.txt
+writing requirements to surgical_assistant.egg-info/requires.txt
+writing top-level names to surgical_assistant.egg-info/top_level.txt
+reading manifest file 'surgical_assistant.egg-info/SOURCES.txt'
+writing manifest file 'surgical_assistant.egg-info/SOURCES.txt'
+running build_ext
+Creating /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/lib/python3.12/site-packages/surgical-assistant.egg-link (link to .)
+Installing hand_tracking_node script to /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/lib/surgical_assistant
+Installing instrument_detection_node script to /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/lib/surgical_assistant
+Installing task_coordinator_node script to /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/lib/surgical_assistant
+Installing voice_command_node script to /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/lib/surgical_assistant
+
+Installed /home/iandre/Documents/asist_rbt_instrument/surgical_ws/build/surgical_assistant
+running symlink_data
+symbolically linking /home/iandre/Documents/asist_rbt_instrument/surgical_ws/build/surgical_assistant/config/mx_brio_1920x1080_camera_info.yaml -> /home/iandre/Documents/asist_rbt_instrument/surgical_ws/install/surgical_assistant/share/surgical_assistant/config

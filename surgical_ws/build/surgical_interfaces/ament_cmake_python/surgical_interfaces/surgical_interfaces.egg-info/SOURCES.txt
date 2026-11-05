@@ -4,3 +4,6 @@ surgical_interfaces.egg-info/PKG-INFO
 surgical_interfaces.egg-info/SOURCES.txt
 surgical_interfaces.egg-info/dependency_links.txt
 surgical_interfaces.egg-info/top_level.txt
+surgical_interfaces/msg/__init__.py
+surgical_interfaces/msg/_instrument_pose.py
+surgical_interfaces/msg/_surgical_command.py

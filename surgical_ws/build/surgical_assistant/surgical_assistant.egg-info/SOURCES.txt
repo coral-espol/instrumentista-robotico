@@ -2,6 +2,7 @@ package.xml
 setup.cfg
 setup.py
 config/instruments.yaml
+config/mx_brio_1920x1080_camera_info.yaml
 config/params.yaml
 launch/surgical_assistant.launch.py
 resource/surgical_assistant
