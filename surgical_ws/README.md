@@ -165,6 +165,46 @@ secuencia `[DRY-RUN] OPEN_GRIPPER … RETURN_HOME` → `Tarea completada.` (el a
 | `PortAudioError: Invalid sample rate` (nodo de voz) | El micrófono no admite 16 kHz: hay que capturar a su tasa y remuestrear. |
 | `fuera de workspace_limits` en el coordinador | Punto de agarre o entrega fuera de la caja; revisa `workspace_limits` y `tcp_offset_m`. |
 
+## 10. Paso 2A: calibrar la cámara cenital respecto al robot (`link_base ← cámara`)
+
+Resultado: una TF estática `link_base → overhead_camera_optical_frame` (marco óptico: x derecha, y abajo, z adelante).
+Los nodos de visión la usan para convertir píxel → punto en la mesa (rayo ∩ plano horizontal).
+
+**Requisitos**: cámara montada en su posición definitiva, **foco bloqueado** y resolución 1920x1080 (la de los intrínsecos).
+Si cambias foco, resolución o modo de campo de visión, hay que recalibrar los intrínsecos.
+
+1. Genera e imprime la hoja **al 100 %** (comprueba que la barra mida 100 mm). Usa **ids distintos en cada hoja**:
+   ```bash
+   cd ~/Documents/asist_rbt_instrument/surgical_ws/src/surgical_assistant
+   python3 tools/make_aruco_sheet.py --out calib/hoja0.png --ids 0 1 2 3 4 5 --size-mm 50 --template-csv calib/hoja0.csv
+   python3 tools/make_aruco_sheet.py --out calib/hoja1.png --ids 6 7 8 9 10 11 --size-mm 50 --template-csv calib/hoja1.csv
+   ```
+2. Pega las hojas **planas y rígidas** sobre la mesa, **repartidas hacia las esquinas de la zona de trabajo** (cuatro hojas en
+   cuatro esquinas funcionan mucho mejor que una sola en el centro). Mide el **centro** de cada marcador en `link_base`
+   tocándolo con la punta del TCP (`ros2 run tf2_ros tf2_echo link_base link_eef` con el robot en modo manual) y escríbelo
+   en `calib/marcadores_base.csv` (`id,x,y,z` en metros; mismo formato que las plantillas). Mide con cuidado: ese error
+   pasa directamente a la calibración.
+3. Captura una o varias imágenes de la cenital (cámara quieta) en `calib/cenital_*.png` y calibra:
+   ```bash
+   python3 tools/calibrate_overhead_extrinsics.py \
+       --camera-info config/mx_brio_1920x1080_camera_info.yaml \
+       --images calib/cenital_*.png --markers calib/marcadores_base.csv \
+       --out config/overhead_extrinsics.yaml --debug-image calib/debug.png
+   ```
+4. Revisa el informe: error con validación cruzada (un punto fuera) idealmente **< 3 mm**, cobertura **> 40 %**, **sin avisos**.
+   `calib/debug.png` muestra el píxel medido (verde) frente al reproyectado (rojo): las líneas largas delatan un marcador mal medido.
+5. Recompila (`colcon build --symlink-install`) y publica la TF:
+   ```bash
+   ros2 launch surgical_assistant camera_tf.launch.py
+   ros2 run tf2_ros tf2_echo link_base overhead_camera_optical_frame
+   ```
+   Comprobación física: la `z` debe ser ≈ la altura real de la cámara sobre la mesa (~0.70 m) y la inclinación respecto a la
+   vertical pequeña (< ~5° si apunta hacia abajo). El `frame_id` del driver de la cámara debe ser `overhead_camera_optical_frame`.
+
+Notas: con marcadores coplanares solo se pueden determinar bien los puntos **del mismo plano**; la altura de la mano (≈ 10-20 cm)
+depende de la inclinación estimada, por eso conviene cobertura amplia (o añadir marcadores sobre una caja de 5-10 cm).
+Antes de mover el robot, verifica con un marcador de prueba **no usado** en la calibración que el punto reproyectado cae donde toca.
+
 ## Limitaciones conocidas del MVP
 
 * `return_instrument` se reconoce en el NLU pero el coordinador aún no lo ejecuta.

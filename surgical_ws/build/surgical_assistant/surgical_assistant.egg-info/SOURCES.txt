@@ -4,6 +4,7 @@ setup.py
 config/instruments.yaml
 config/mx_brio_1920x1080_camera_info.yaml
 config/params.yaml
+launch/camera_tf.launch.py
 launch/surgical_assistant.launch.py
 resource/surgical_assistant
 surgical_assistant/__init__.py
