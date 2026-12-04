@@ -4,10 +4,11 @@ Estado: **Paso 1 (esqueleto MVP)**. Cámara: **Logitech MX Brio, monocular (sin 
 Sistema: Ubuntu 24.04, ROS 2 Jazzy, Python 3.12, CPU sin GPU.
 
 ```
-asist_rbt_instrument/             # carpeta del proyecto
-├── venv/                         # entorno virtual (ver §2); vive junto al workspace
+instrumentista-robotico/          # raíz del repositorio
+├── venv/                         # entorno virtual (ver §2); no se versiona
+├── requirements.txt              # dependencias de Python (ver §2)
+├── simulation_ws/                # componentes específicos de simulación
 └── surgical_ws/
-    ├── requirements.txt          # dependencias de Python (ver §2)
     ├── README.md
     └── src/
         ├── surgical_interfaces/  # msgs: SurgicalCommand, InstrumentPose
@@ -40,20 +41,20 @@ sudo apt install ros-jazzy-desktop ros-jazzy-moveit ros-jazzy-cv-bridge ros-jazz
 ## 2. Entorno virtual con `requirements.txt`
 
 El venv debe usar **el mismo Python que ROS (3.12)** y ver los paquetes de ROS, por eso se crea con
-`--system-site-packages`. Desde la carpeta del proyecto:
+`--system-site-packages`. Desde la raíz del repositorio (los ejemplos suponen que está en
+`~/instrumentista-robotico`; ajusta la ruta si lo clonaste en otro lugar):
 
 ```bash
-cd ~/Documents/asist_rbt_instrument
+cd ~/instrumentista-robotico
 python3 -m venv --system-site-packages venv
 source /opt/ros/jazzy/setup.bash
 source venv/bin/activate
-which python3 pip          # AMBOS deben apuntar a .../asist_rbt_instrument/venv/bin/
-pip install -r surgical_ws/requirements.txt
+which python3 pip          # AMBOS deben apuntar a .../instrumentista-robotico/venv/bin/
+pip install -r requirements.txt
 ```
 
 > El prefijo `(venv)` del prompt **no prueba** que el venv esté activo; lo que cuenta es `which python3`.
-> Si apunta a `/usr/bin/python3`, el venv está roto o movido (ver §9). Ajusta la ruta del
-> `requirements.txt` si lo guardaste en otro lugar.
+> Si apunta a `/usr/bin/python3`, el venv está roto o movido (ver §9).
 
 | Paquete | Para qué | Nota |
 |---|---|---|
@@ -79,7 +80,7 @@ python3 -c "import numpy as np; from cv_bridge import CvBridge; b=CvBridge(); m=
 ## 3. Compilar
 
 ```bash
-cd ~/Documents/asist_rbt_instrument/surgical_ws          # con ROS + venv activos
+cd ~/instrumentista-robotico/surgical_ws          # con ROS + venv activos
 python3 -m colcon build --symlink-install
 source install/setup.bash
 head -1 install/surgical_assistant/lib/surgical_assistant/voice_command_node   # debe apuntar al Python del venv
@@ -98,7 +99,7 @@ Si apunta a `/usr/bin/python3`: `rm -rf build/surgical_assistant install/surgica
 ## 5. Comprobar el entorno y los modelos
 
 ```bash
-cd ~/Documents/asist_rbt_instrument/surgical_ws/src/surgical_assistant
+cd ~/instrumentista-robotico/surgical_ws/src/surgical_assistant
 python3 tools/check_setup.py --skip-onnx                       # sin modelo YOLO todavía
 python3 tools/check_setup.py --onnx ~/models/instrumental_obb.onnx   # cuando lo tengas
 python3 -m pytest test        # lógica pura (NLU, geometría, YOLO, monocular); pytest viene del sistema (ROS)
@@ -175,7 +176,7 @@ Si cambias foco, resolución o modo de campo de visión, hay que recalibrar los 
 
 1. Genera e imprime la hoja **al 100 %** (comprueba que la barra mida 100 mm). Usa **ids distintos en cada hoja**:
    ```bash
-   cd ~/Documents/asist_rbt_instrument/surgical_ws/src/surgical_assistant
+   cd ~/instrumentista-robotico/surgical_ws/src/surgical_assistant
    python3 tools/make_aruco_sheet.py --out calib/hoja0.png --ids 0 1 2 3 4 5 --size-mm 50 --template-csv calib/hoja0.csv
    python3 tools/make_aruco_sheet.py --out calib/hoja1.png --ids 6 7 8 9 10 11 --size-mm 50 --template-csv calib/hoja1.csv
    ```
