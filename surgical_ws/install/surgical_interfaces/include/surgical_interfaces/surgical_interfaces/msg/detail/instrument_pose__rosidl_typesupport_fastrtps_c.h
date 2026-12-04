@@ -1,1 +1,0 @@
-/home/iandre/Documents/asist_rbt_instrument/surgical_ws/build/surgical_interfaces/rosidl_typesupport_fastrtps_c/surgical_interfaces/msg/detail/instrument_pose__rosidl_typesupport_fastrtps_c.h

@@ -1,2 +1,20 @@
+# Entornos virtuales
 venv/
+.venv/
+
+# Python
 __pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Salidas de colcon
+/surgical_ws/build/
+/surgical_ws/install/
+/surgical_ws/log/
+/simulation_ws/build/
+/simulation_ws/install/
+/simulation_ws/log/
+
+# Editor (configuración local de cada equipo)
+.vscode/
