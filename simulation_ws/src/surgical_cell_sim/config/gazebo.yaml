@@ -1,0 +1,6 @@
+# Ajustes que solo aplican a la simulación en Gazebo.
+# PROVISIONAL: límites de velocidad para MoveIt [rad/s], elegidos porque en la etapa 3 las muñecas
+# no siguieron trayectorias a 2 rad/s. NO son límites ni valores validados del robot físico.
+moveit_velocity_limits:
+  joint4: 1.0
+  joint6: 1.0

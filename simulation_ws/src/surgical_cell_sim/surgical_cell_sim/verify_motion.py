@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Verificación de la fase 2 sobre lite6_cell_fake.launch.py. SOLO para fake hardware.
+"""Verificación de movimientos con MoveIt 2, con fake hardware o en Gazebo. Nunca con el robot real.
 
 Comprueba articulaciones, mesa, planificación sin ejecutar, ejecución articular, objetivos
 cartesianos, rechazo de una postura que invade la mesa y regreso a la espera.
-Se niega a mover nada si el hardware cargado no es el simulado.
+En Gazebo añade una prueba de las muñecas a la velocidad máxima que permite MoveIt.
+Se niega a mover nada si el hardware cargado no es uno de esos dos simulados.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from rcl_interfaces.srv import GetParameters
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.time import Time
 from sensor_msgs.msg import JointState
 from tf2_ros import Buffer, TransformListener
@@ -31,7 +33,8 @@ from surgical_assistant.geometry import quat_from_rpy
 from surgical_assistant.robot_clients import MoveItClient
 
 JOINTS = [f'joint{i}' for i in range(1, 7)]
-FAKE_PLUGIN = 'uf_robot_hardware/UFRobotFakeSystemHardware'
+MODES = {'uf_robot_hardware/UFRobotFakeSystemHardware': 'fake hardware',
+         'gz_ros2_control/GazeboSimSystem': 'Gazebo'}
 
 
 class PlanOnlyClient(MoveItClient):
@@ -55,9 +58,8 @@ class Verifier(Node):
     def __init__(self):
         super().__init__('verify_motion')
         cb = ReentrantCallbackGroup()
-        self.q = {}
-        self.create_subscription(JointState, '/joint_states',
-                                 lambda m: self.q.update(zip(m.name, m.position)), 10, callback_group=cb)
+        self.q, self.peak_v = {}, {}
+        self.create_subscription(JointState, '/joint_states', self.on_joints, 100, callback_group=cb)
         self.tf = Buffer()
         self.listener = TransformListener(self.tf, self)
         self.moveit = PlanOnlyClient(self, cb, 'lite6', 'link_eef', 'link_base', JOINTS)
@@ -66,6 +68,11 @@ class Verifier(Node):
         self.valid = self.create_client(GetStateValidity, 'check_state_validity', callback_group=cb)
         self.desc = self.create_client(GetParameters, 'robot_state_publisher/get_parameters', callback_group=cb)
         self.results = []
+
+    def on_joints(self, msg):
+        self.q.update(zip(msg.name, msg.position))
+        for name, v in zip(msg.name, msg.velocity):
+            self.peak_v[name] = max(self.peak_v.get(name, 0.0), abs(v))
 
     def call(self, client, request, timeout=10.0):
         if not client.wait_for_service(timeout_sec=timeout):
@@ -105,11 +112,15 @@ class Verifier(Node):
                            why or f'link_eef={tuple(round(c, 3) for c in pos)} error {error * 1000:.1f} mm')
 
     def run(self) -> None:
-        # Salvaguarda: no continuar si no es fake hardware.
+        # Salvaguarda: no continuar si no es un hardware simulado conocido.
         res = self.call(self.desc, GetParameters.Request(names=['robot_description']), 30.0)
         urdf = res.values[0].string_value if res.values else ''
-        if FAKE_PLUGIN not in urdf:
-            raise RuntimeError('El hardware cargado NO es el simulado: no se envía ningún movimiento.')
+        mode = next((m for plugin, m in MODES.items() if plugin in urdf), None)
+        if mode is None:
+            raise RuntimeError('El hardware cargado NO es simulado: no se envía ningún movimiento.')
+        gazebo = mode == 'Gazebo'
+        self.set_parameters([Parameter('use_sim_time', value=gazebo)])
+        print(f'Modalidad: {mode}', flush=True)
         if not self.moveit.wait_ready(30.0):
             raise RuntimeError('move_group no disponible')
         params = os.path.join(get_package_share_directory('surgical_assistant'), 'config', 'params.yaml')
@@ -137,7 +148,7 @@ class Verifier(Node):
         self.report('3. planificación articular SIN ejecutar', ok and moved < 1e-3, why or f'movimiento {moved:.4f} rad')
         self.moveit.plan_only = False
 
-        self.check_joints('4. ejecución articular a la espera (fake)', self.moveit.move_to_joints(home), home)
+        self.check_joints(f'4. ejecución articular a la espera ({mode})', self.moveit.move_to_joints(home), home)
         for name, xyz, fn in (
                 ('5. descenso cartesiano en línea recta', (0.20, 0.0, 0.15), self.moveit.move_linear),
                 ('6. ascenso cartesiano en línea recta', (0.20, 0.0, 0.25), self.moveit.move_linear),
@@ -172,6 +183,25 @@ class Verifier(Node):
             self.report('9c. MoveIt rechaza planificar hacia ella', not ok and moved < 1e-3, why)
 
         self.check_joints('10. regreso a la configuración de espera', self.moveit.move_to_joints(home), home)
+
+        if gazebo:
+            self.check_wrist(home)
+
+    def check_wrist(self, home):
+        """Giros amplios de J4 y J6 con el 100 % de velocidad y aceleración que permite MoveIt."""
+        self.moveit.vel = self.moveit.acc = 1.0
+        for n, (joint, delta) in enumerate(((4, 1.5), (4, -1.5), (6, 2.5), (6, -2.5)), 1):
+            target = list(home)
+            target[joint - 1] += delta
+            for label, goal in (('ida', target), ('vuelta', home)):
+                self.peak_v = {}
+                result = self.moveit.move_to_joints(goal)
+                peak = self.peak_v.get(f'joint{joint}', float('nan'))
+                ok, why = result
+                error = max(abs(a - b) for a, b in zip(self.positions(), goal))
+                self.report(f'11.{n} J{joint} {delta:+.1f} rad {label} al 100 %',
+                            ok and error < 0.02 and peak <= 1.1,
+                            f'{why} error máx {error:.4f} rad, velocidad máx medida {peak:.2f} rad/s')
 
 
 def main(args=None) -> None:

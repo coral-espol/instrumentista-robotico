@@ -1,0 +1,112 @@
+"""Lite 6 sobre la mesa de la celda en Gazebo Harmonic, con MoveIt 2 y RViz2.
+
+    ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py [gui:=false] [rviz:=false] [moveit:=false]
+
+No usar a la vez que lite6_cell_fake.launch.py. No se conecta a hardware real.
+"""
+import os
+from tempfile import NamedTemporaryFile
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
+                            OpaqueFunction, RegisterEventHandler, Shutdown)
+from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+from uf_ros_lib.moveit_configs_builder import MoveItConfigsBuilder
+from uf_ros_lib.uf_robot_utils import generate_ros2_control_params_temp_file
+import yaml
+
+from surgical_cell_sim.cell import load_cell
+from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
+from surgical_cell_sim.guard import ensure_no_controller_running
+from surgical_cell_sim.limits import apply_velocity_limits
+from surgical_cell_sim.world import STEP_S, build_world_sdf
+
+MODEL_NAME = 'lite6'
+
+
+def launch_setup(context, *args, **kwargs):
+    gui = LaunchConfiguration('gui').perform(context).lower() == 'true'
+    engine = LaunchConfiguration('physics_engine').perform(context)
+
+    with NamedTemporaryFile('w', prefix='celda_', suffix='.sdf', delete=False) as f:
+        f.write(build_world_sdf(load_cell()))
+        world = f.name
+
+    # Controladores del fabricante, con el reloj y la frecuencia propios de la simulación.
+    control_params = generate_ros2_control_params_temp_file(
+        os.path.join(get_package_share_directory('xarm_controller'),
+                     'config', 'lite6_controllers.yaml'),
+        update_rate=round(1.0 / STEP_S), use_sim_time=True, robot_type='lite')
+
+    # Misma construcción de la descripción que usa MoveIt; solo cambia el plugin.
+    moveit_config = MoveItConfigsBuilder(
+        context=context, controllers_name='fake_controllers',
+        dof='6', robot_type='lite', limited='true', attach_to='world',
+        ros2_control_plugin='gz_ros2_control/GazeboSimSystem',
+        ros2_control_params=control_params,
+    ).to_moveit_configs().to_dict()
+    description = {'robot_description': moveit_config['robot_description']}
+
+    # Servidor y ventana sin shell intermedio; si uno termina, se apaga toda la simulación.
+    gazebo = [ExecuteProcess(cmd=cmd, name=name, output='screen', on_exit=Shutdown(),
+                             additional_env=plugin_environment(), sigterm_timeout='10')
+              for name, cmd in zip(('gazebo', 'gazebo_gui'),
+                                   gz_commands(gz_executable(), world, engine, gui))]
+
+    spawn = Node(package='ros_gz_sim', executable='create', output='screen',
+                 arguments=['-topic', 'robot_description', '-name', MODEL_NAME])
+    # Los controladores se cargan cuando el robot ya está en el mundo.
+    controllers = Node(
+        package='controller_manager', executable='spawner', output='screen',
+        arguments=['joint_state_broadcaster', 'lite6_traj_controller',
+                   '--controller-manager', '/controller_manager'])
+
+    nodes = [
+        *gazebo,
+        RegisterEventHandler(OnProcessExit(target_action=spawn, on_exit=[controllers])),
+        Node(package='robot_state_publisher', executable='robot_state_publisher',
+             output='screen', parameters=[{'use_sim_time': True}, description]),
+        spawn,
+        Node(package='ros_gz_bridge', executable='parameter_bridge', output='screen',
+             arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
+    ]
+    if LaunchConfiguration('moveit').perform(context).lower() == 'true':
+        nodes += moveit_actions(context, moveit_config)
+    return nodes
+
+
+def moveit_actions(context, moveit_config):
+    share = get_package_share_directory('surgical_cell_sim')
+    with open(os.path.join(share, 'config', 'gazebo.yaml'), 'r', encoding='utf-8') as f:
+        limits = yaml.safe_load(f)['moveit_velocity_limits']
+    limited = apply_velocity_limits(moveit_config, limits)
+    # move_group y RViz2 oficiales, con el reloj de la simulación.
+    move_group = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution(
+            [FindPackageShare('xarm_moveit_config'), 'launch', '_robot_moveit_common2.launch.py'])),
+        launch_arguments={
+            'moveit_config_dump': yaml.dump(limited),
+            'use_sim_time': 'true',
+            'show_rviz': LaunchConfiguration('rviz').perform(context),
+        }.items())
+    table = Node(package='surgical_cell_sim', executable='table_scene_node', output='screen',
+                 parameters=[{'use_sim_time': True}])
+    return [move_group, table]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        OpaqueFunction(function=ensure_no_controller_running),
+        DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('moveit', default_value='true'),
+        # Motor de física que usa el launch oficial de UFACTORY.
+        DeclareLaunchArgument('physics_engine',
+                              default_value='gz-physics-bullet-featherstone-plugin'),
+        OpaqueFunction(function=launch_setup),
+    ])

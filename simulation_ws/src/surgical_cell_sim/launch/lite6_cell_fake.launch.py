@@ -5,15 +5,17 @@
 No acepta IP de robot: no se conecta a hardware real.
 """
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+from surgical_cell_sim.guard import ensure_no_controller_running
 
 
 def generate_launch_description():
     demo = IncludeLaunchDescription(PythonLaunchDescriptionSource(PathJoinSubstitution(
         [FindPackageShare('xarm_moveit_config'), 'launch', 'lite6_moveit_fake.launch.py'])))
     table = Node(package='surgical_cell_sim', executable='table_scene_node', output='screen')
-    return LaunchDescription([demo, table])
+    return LaunchDescription([OpaqueFunction(function=ensure_no_controller_running), demo, table])

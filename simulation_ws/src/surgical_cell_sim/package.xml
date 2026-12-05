@@ -3,7 +3,7 @@
 <package format="3">
   <name>surgical_cell_sim</name>
   <version>0.1.0</version>
-  <description>Celda del asistente quirúrgico para simulación: mesa en la escena de MoveIt 2 y verificación del Lite 6 con fake hardware.</description>
+  <description>Celda del asistente quirúrgico para simulación del Lite 6: MoveIt 2 con fake hardware o con Gazebo Harmonic.</description>
   <maintainer email="iandre.cabrera@gmail.com">tesis</maintainer>
   <license>Apache-2.0</license>
 
@@ -19,6 +19,20 @@
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>surgical_assistant</exec_depend>
   <exec_depend>xarm_moveit_config</exec_depend>
+  <exec_depend>xarm_description</exec_depend>
+  <exec_depend>xarm_controller</exec_depend>
+  <exec_depend>uf_ros_lib</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 
