@@ -29,7 +29,8 @@ def _zone_sdf(name, zone, size, center) -> str:
 """
 
 
-def build_world_sdf(cell: Dict) -> str:
+def build_world_sdf(cell: Dict, extra_models: str = '') -> str:
+    """extra_models: elementos <model> adicionales (p. ej. el objeto de prueba)."""
     table = cell['table']
     size, center = table_box(table)
     size_txt = ' '.join(f'{v:.6g}' for v in size)
@@ -64,6 +65,6 @@ def build_world_sdf(cell: Dict) -> str:
         </visual>
       </link>
     </model>
-{zones}  </world>
+{zones}{extra_models}  </world>
 </sdf>
 """

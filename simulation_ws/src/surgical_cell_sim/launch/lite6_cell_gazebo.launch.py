@@ -1,6 +1,7 @@
 """Lite 6 sobre la mesa de la celda en Gazebo Harmonic, con MoveIt 2 y RViz2.
 
     ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py [gui:=false] [rviz:=false] [moveit:=false]
+        [object:=true] [object_file:=/ruta/objeto.yaml]
 
 No usar a la vez que lite6_cell_fake.launch.py. No se conecta a hardware real.
 """
@@ -22,6 +23,7 @@ import yaml
 
 from surgical_cell_sim.cell import load_cell
 from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
+from surgical_cell_sim.grasp_object import build_object_sdf, load_object
 from surgical_cell_sim.guard import ensure_no_controller_running
 from surgical_cell_sim.limits import apply_velocity_limits
 from surgical_cell_sim.rviz import write_rviz_config
@@ -34,8 +36,14 @@ def launch_setup(context, *args, **kwargs):
     gui = LaunchConfiguration('gui').perform(context).lower() == 'true'
     engine = LaunchConfiguration('physics_engine').perform(context)
 
+    cell = load_cell()
+    models = ''
+    if LaunchConfiguration('object').perform(context).lower() == 'true':
+        object_file = LaunchConfiguration('object_file').perform(context)
+        models = build_object_sdf(load_object(object_file), cell)
+
     with NamedTemporaryFile('w', prefix='celda_', suffix='.sdf', delete=False) as f:
-        f.write(build_world_sdf(load_cell()))
+        f.write(build_world_sdf(cell, models))
         world = f.name
 
     # Controladores del fabricante, con el reloj y la frecuencia propios de la simulación.
@@ -109,6 +117,9 @@ def generate_launch_description():
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('moveit', default_value='true'),
+        # Objeto de prueba (config/grasp_object.yaml u otro archivo con el mismo formato).
+        DeclareLaunchArgument('object', default_value='false'),
+        DeclareLaunchArgument('object_file', default_value=''),
         # Motor de física que usa el launch oficial de UFACTORY.
         DeclareLaunchArgument('physics_engine',
                               default_value='gz-physics-bullet-featherstone-plugin'),

@@ -1,0 +1,11 @@
+# OBJETO DE PRUEBA para el agarre en Gazebo. NO representa un instrumento real.
+# Todos los valores son PROVISIONALES: sustituirlos cuando haya medidas y masa de un instrumento.
+object:
+  name: objeto_prueba
+  zone: zona_instrumental     # zona de cell.yaml donde se coloca
+  size: [0.150, 0.015, 0.008] # caja: largo, ancho, alto (m)
+  mass: 0.040                 # kg
+  offset: [0.0, 0.0]          # x, y respecto al centro de la zona (m)
+  yaw_deg: 90.0               # 90: el largo queda paralelo al eje y del robot
+  friction: 0.5               # coeficiente de la superficie del objeto (efecto por verificar)
+  color: [0.8, 0.1, 0.8]      # magenta, para distinguirlo como objeto de prueba

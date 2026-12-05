@@ -20,10 +20,12 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 |---|---|
 | `config/cell.yaml` | Mesa y zonas de trabajo; lo usan Gazebo, MoveIt, RViz2 y las pruebas |
 | `config/gazebo.yaml` | Límites de velocidad de MoveIt que solo aplican en Gazebo |
+| `config/grasp_object.yaml` | Objeto de prueba para el agarre (valores provisionales) |
 | `launch/` | Un launch por modalidad |
 | `surgical_cell_sim/world.py`, `gazebo.py` | Mundo generado desde `cell.yaml` y arranque de Gazebo |
 | `surgical_cell_sim/table_scene_node.py` | Mesa como obstáculo en la escena de MoveIt |
 | `surgical_cell_sim/zone_marker_node.py`, `rviz.py` | Zonas como marcas en RViz2 |
+| `surgical_cell_sim/grasp_object.py`, `verify_object.py` | Objeto de prueba y comprobación de reposo (solo Gazebo) |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -100,7 +102,25 @@ ros2 launch surgical_cell_sim lite6_cell_fake.launch.py                         
 En RViz2, panel *MotionPlanning*: arrastrar el marcador, **Plan** y **Execute**. La velocidad
 arranca al 10 % (pestaña *Planning*, *Velocity Scaling*).
 
-Opciones del launch de Gazebo: `gui`, `rviz`, `moveit` y `physics_engine`.
+Opciones del launch de Gazebo: `gui`, `rviz`, `moveit`, `physics_engine`, `object` y
+`object_file`.
+
+### Objeto de prueba
+
+```bash
+ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py object:=true
+ros2 run surgical_cell_sim verify_object            # en otra terminal
+```
+
+Es una caja magenta de 150 × 15 × 8 mm y 40 g en la zona de instrumental, **desactivada por
+defecto**. No representa un instrumento real. Dimensiones, masa, fricción, color y posición se
+cambian en `config/grasp_object.yaml` o en otro archivo con el mismo formato
+(`object_file:=/ruta/objeto.yaml`, y el mismo archivo en `verify_object --object-file`). La inercia
+se calcula como la de una caja maciza.
+
+`verify_object` considera estable el reposo si, según la pose que informa Gazebo, el error respecto
+a la posición prevista es de 2 mm o menos, la deriva de 0,5 mm o menos y la inclinación de 1° o
+menos (umbrales provisionales).
 
 ## Probar
 
@@ -138,6 +158,8 @@ cd simulation_ws && python -m colcon test && python -m colcon test-result --verb
 * Medidas de la celda, zonas, postura de espera y límites de trabajo son **provisionales**. La
   zona de entrega (20 × 20 cm) es una marca elegida a falta de medidas.
 * Sin gripper, cámaras, voz ni visión. La mesa no tiene suelo ni patas (altura sin definir).
+* El objeto de prueba solo existe en Gazebo: MoveIt no lo conoce y puede planificar a través de
+  él. El efecto de su coeficiente de fricción aún no se ha verificado.
 * Las zonas son solo visuales. La colisión con la mesa se verificó en la planificación de MoveIt;
   no se probó un choque físico en Gazebo.
 * En Gazebo, con *bullet-featherstone*, J4 no pasa de unos 1,14 rad/s (coincide con el esfuerzo y
