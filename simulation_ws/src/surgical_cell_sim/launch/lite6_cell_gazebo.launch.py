@@ -24,6 +24,7 @@ from surgical_cell_sim.cell import load_cell
 from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
 from surgical_cell_sim.guard import ensure_no_controller_running
 from surgical_cell_sim.limits import apply_velocity_limits
+from surgical_cell_sim.rviz import write_rviz_config
 from surgical_cell_sim.world import STEP_S, build_world_sdf
 
 MODEL_NAME = 'lite6'
@@ -93,10 +94,13 @@ def moveit_actions(context, moveit_config):
             'moveit_config_dump': yaml.dump(limited),
             'use_sim_time': 'true',
             'show_rviz': LaunchConfiguration('rviz').perform(context),
+            'rviz_config': write_rviz_config(),
         }.items())
     table = Node(package='surgical_cell_sim', executable='table_scene_node', output='screen',
                  parameters=[{'use_sim_time': True}])
-    return [move_group, table]
+    zones = Node(package='surgical_cell_sim', executable='zone_marker_node', output='screen',
+                 parameters=[{'use_sim_time': True}])
+    return [move_group, table, zones]
 
 
 def generate_launch_description():

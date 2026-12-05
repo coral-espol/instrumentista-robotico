@@ -8,3 +8,16 @@ table:
   robot_edge_x: -0.065          # borde de la mesa junto al robot (base de 13 cm de fondo)
   center_y: 0.0                 # robot equidistante de los extremos
   top_z: -0.001                 # 1 mm bajo la base para que no figure en colisión
+
+# Zonas de trabajo: marcas SOLO VISUALES sobre la mesa (sin colisión). x e y: [mínimo, máximo] en m.
+zones:
+  zona_instrumental:           # 30 cm al frente de la base x 34 cm de ancho
+    label: Instrumental
+    x: [0.065, 0.365]
+    y: [-0.17, 0.17]
+    color: [0.1, 0.6, 0.3]
+  zona_entrega:                # PROVISIONAL: solo se sabe que va a la izquierda del robot
+    label: Entrega (provisional)
+    x: [0.00, 0.20]
+    y: [0.20, 0.40]
+    color: [0.9, 0.55, 0.1]

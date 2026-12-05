@@ -24,8 +24,10 @@ setup(
     entry_points={
         'console_scripts': [
             'table_scene_node = surgical_cell_sim.table_scene_node:main',
+            'zone_marker_node = surgical_cell_sim.zone_marker_node:main',
             'verify_motion = surgical_cell_sim.verify_motion:main',
             'verify_control = surgical_cell_sim.verify_control:main',
+            'cell_tests = surgical_cell_sim.cell_tests:main',
         ],
     },
 )

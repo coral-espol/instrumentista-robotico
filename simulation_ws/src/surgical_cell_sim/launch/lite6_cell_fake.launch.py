@@ -12,10 +12,14 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 from surgical_cell_sim.guard import ensure_no_controller_running
+from surgical_cell_sim.rviz import write_rviz_config
 
 
 def generate_launch_description():
     demo = IncludeLaunchDescription(PythonLaunchDescriptionSource(PathJoinSubstitution(
-        [FindPackageShare('xarm_moveit_config'), 'launch', 'lite6_moveit_fake.launch.py'])))
+        [FindPackageShare('xarm_moveit_config'), 'launch', 'lite6_moveit_fake.launch.py'])),
+        launch_arguments={'rviz_config': write_rviz_config()}.items())
     table = Node(package='surgical_cell_sim', executable='table_scene_node', output='screen')
-    return LaunchDescription([OpaqueFunction(function=ensure_no_controller_running), demo, table])
+    zones = Node(package='surgical_cell_sim', executable='zone_marker_node', output='screen')
+    return LaunchDescription([OpaqueFunction(function=ensure_no_controller_running),
+                              demo, table, zones])

@@ -26,3 +26,20 @@ def table_box(table: Dict) -> Tuple[Tuple[float, float, float], Tuple[float, flo
               float(table['center_y']),
               float(table['top_z']) - size[2] / 2.0)
     return size, center
+
+
+ZONE_THICKNESS = 0.001
+
+
+def zone_boxes(cell: Dict):
+    """[(nombre, datos, tamaño, centro)] de las zonas, como láminas apoyadas sobre la mesa."""
+    top = float(cell['table']['top_z'])
+    out = []
+    for name, zone in cell.get('zones', {}).items():
+        (x0, x1), (y0, y1) = zone['x'], zone['y']
+        if x1 <= x0 or y1 <= y0:
+            raise ValueError(f'zona {name}: cada rango debe ser [mínimo, máximo]')
+        size = (float(x1 - x0), float(y1 - y0), ZONE_THICKNESS)
+        center = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, top + ZONE_THICKNESS / 2.0)
+        out.append((name, zone, size, center))
+    return out

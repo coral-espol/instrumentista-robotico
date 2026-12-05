@@ -7,10 +7,26 @@ from __future__ import annotations
 
 from typing import Dict
 
-from surgical_cell_sim.cell import table_box
+from surgical_cell_sim.cell import table_box, zone_boxes
 
 WORLD_NAME = 'celda'
 STEP_S = 0.001      # paso de física; coincide con los 1000 Hz del controlador en Gazebo
+
+
+def _zone_sdf(name, zone, size, center) -> str:
+    """Marca plana sin colisión: se ve en Gazebo pero no interactúa con la física."""
+    color = ' '.join(f'{float(v):.6g}' for v in zone['color']) + ' 1'
+    return f"""    <model name="{name}">
+      <static>true</static>
+      <pose>{' '.join(f'{v:.6g}' for v in center)} 0 0 0</pose>
+      <link name="marca">
+        <visual name="visual">
+          <geometry><box><size>{' '.join(f'{v:.6g}' for v in size)}</size></box></geometry>
+          <material><ambient>{color}</ambient><diffuse>{color}</diffuse></material>
+        </visual>
+      </link>
+    </model>
+"""
 
 
 def build_world_sdf(cell: Dict) -> str:
@@ -18,6 +34,7 @@ def build_world_sdf(cell: Dict) -> str:
     size, center = table_box(table)
     size_txt = ' '.join(f'{v:.6g}' for v in size)
     pose_txt = ' '.join(f'{v:.6g}' for v in center) + ' 0 0 0'
+    zones = ''.join(_zone_sdf(*z) for z in zone_boxes(cell))
     return f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <world name="{WORLD_NAME}">
@@ -47,6 +64,6 @@ def build_world_sdf(cell: Dict) -> str:
         </visual>
       </link>
     </model>
-  </world>
+{zones}  </world>
 </sdf>
 """
