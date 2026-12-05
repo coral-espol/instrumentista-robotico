@@ -55,5 +55,5 @@ task_coordinator_node:
     tcp_offset_m: 0.0               # distancia link_eef → centro de mordazas
     handover_standoff_m: 0.15
     handover_height_offset_m: 0.05
-    workspace_limits: [0.15, 0.45, -0.30, 0.30, 0.02, 0.45]
-    home_joints_rad: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    workspace_limits: [0.08, 0.42, -0.20, 0.40, 0.02, 0.45]   # PROVISIONAL (celda actual); zmin depende del gripper
+    home_joints_rad: [0.0, -0.027, 0.611, 0.0, 0.637, 0.0]    # PROVISIONAL: brida en (0.20, 0, 0.25) mirando abajo

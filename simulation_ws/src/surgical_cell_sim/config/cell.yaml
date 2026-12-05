@@ -1,0 +1,10 @@
+# Geometría de la celda, en metros y respecto a link_base (+x delante, +y izquierda del robot).
+# PROVISIONAL: supone la base apoyada directamente en la mesa (sin placa) y su borde trasero
+# al ras del borde largo, centrada a lo largo de los 130 cm.
+table:
+  id: mesa
+  frame_id: link_base
+  size: [0.70, 1.30, 0.025]     # x (ancho), y (largo), z (grosor)
+  robot_edge_x: -0.065          # borde de la mesa junto al robot (base de 13 cm de fondo)
+  center_y: 0.0                 # robot equidistante de los extremos
+  top_z: -0.001                 # 1 mm bajo la base para que no figure en colisión
