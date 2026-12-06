@@ -7,5 +7,5 @@ object:
   mass: 0.040                 # kg
   offset: [0.0, 0.0]          # x, y respecto al centro de la zona (m)
   yaw_deg: 90.0               # 90: el largo queda paralelo al eje y del robot
-  friction: 0.5               # coeficiente de la superficie del objeto (efecto por verificar)
+  friction: 0.5               # solo lo aplica DART; bullet-featherstone lo ignora (README)
   color: [0.8, 0.1, 0.8]      # magenta, para distinguirlo como objeto de prueba

@@ -26,6 +26,7 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `surgical_cell_sim/table_scene_node.py` | Mesa como obstáculo en la escena de MoveIt |
 | `surgical_cell_sim/zone_marker_node.py`, `rviz.py` | Zonas como marcas en RViz2 |
 | `surgical_cell_sim/grasp_object.py`, `verify_object.py` | Objeto de prueba y comprobación de reposo (solo Gazebo) |
+| `surgical_cell_sim/friction.py`, `verify_friction.py` | Fricción efectiva en planos inclinados, en los dos motores |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -120,7 +121,27 @@ se calcula como la de una caja maciza.
 
 `verify_object` considera estable el reposo si, según la pose que informa Gazebo, el error respecto
 a la posición prevista es de 2 mm o menos, la deriva de 0,5 mm o menos y la inclinación de 1° o
-menos (umbrales provisionales).
+menos (umbrales provisionales). Se comprobó en la celda con *bullet-featherstone* y con *DART*.
+
+### Fricción
+
+```bash
+ros2 run surgical_cell_sim verify_friction --output simulation_ws/resultados   # sin otra simulación abierta
+```
+
+Usa un mundo aparte, sin ventana: copias del objeto sobre planos inclinados. De la aceleración de
+deslizamiento se obtiene la fricción efectiva. Resultado (64 casos por motor):
+
+| Motor | Etiqueta que lee | Fricción efectiva entre los cuerpos a y b |
+|---|---|---|
+| *DART* | `<surface><friction><ode>` | mínimo(a, b) |
+| *bullet-featherstone* | `<surface><friction><bullet>` (ignora `<ode>`; sin ella usa 1,0) | (a·b)² o a·b², según el eje del eslabón en que se deslice |
+
+El comportamiento de *bullet-featherstone* se explica por cómo gz-physics 7.9.0 aplica el valor:
+como coeficiente y además como escala anisótropa `(mu, mu2, 1)` en ejes del eslabón. Solo es
+independiente de la dirección cuando los coeficientes valen 1. Medido con cajas y coeficientes
+iguales en `friction` y `friction2`; no se probaron mallas, direcciones oblicuas ni fricción
+torsional.
 
 ## Probar
 
@@ -159,7 +180,8 @@ cd simulation_ws && python -m colcon test && python -m colcon test-result --verb
   zona de entrega (20 × 20 cm) es una marca elegida a falta de medidas.
 * Sin gripper, cámaras, voz ni visión. La mesa no tiene suelo ni patas (altura sin definir).
 * El objeto de prueba solo existe en Gazebo: MoveIt no lo conoce y puede planificar a través de
-  él. El efecto de su coeficiente de fricción aún no se ha verificado.
+  él. Su coeficiente de fricción no tiene efecto con el motor por defecto: contra la mesa,
+  *bullet-featherstone* usa 1,0.
 * Las zonas son solo visuales. La colisión con la mesa se verificó en la planificación de MoveIt;
   no se probó un choque físico en Gazebo.
 * En Gazebo, con *bullet-featherstone*, J4 no pasa de unos 1,14 rad/s (coincide con el esfuerzo y
