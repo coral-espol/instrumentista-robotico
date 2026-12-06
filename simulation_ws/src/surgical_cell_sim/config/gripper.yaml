@@ -1,0 +1,12 @@
+# Punto de enganche del gripper personalizado del proyecto (lo desarrolla otra persona del equipo).
+# Se usa solo con `gripper:=true` en el launch de Gazebo. NADA de lo que sigue está definido aún:
+# se completa cuando exista el Xacro del gripper. No se inventan valores mientras tanto.
+gripper:
+  xacro_file: ''        # Xacro del gripper: ruta absoluta o `$(find paquete)/ruta/gripper.xacro`
+  macro: ''             # nombre de la macro de ese Xacro que instancia el gripper
+  macro_params: {}      # parámetros de la macro tal como los define ese Xacro; deben incluir el
+                        # padre (parent_link) y la pose respecto a él
+  parent_link: link_eef # eslabón del Lite 6 donde se acopla (brida)
+  base_link: ''         # primer eslabón del gripper, el que cuelga de parent_link
+  tcp_frame: ''         # marco del punto de agarre (vacío: no se comprueba)
+  ignore_collisions: [] # pares [eslabón1, eslabón2] que se tocan por diseño, p. ej. dedo y base

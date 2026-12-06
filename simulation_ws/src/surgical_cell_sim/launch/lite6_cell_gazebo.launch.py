@@ -1,7 +1,7 @@
 """Lite 6 sobre la mesa de la celda en Gazebo Harmonic, con MoveIt 2 y RViz2.
 
     ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py [gui:=false] [rviz:=false] [moveit:=false]
-        [object:=true] [object_file:=/ruta/objeto.yaml]
+        [object:=true] [object_file:=/ruta/objeto.yaml] [gripper:=true] [gripper_file:=/ruta/g.yaml]
 
 No usar a la vez que lite6_cell_fake.launch.py. No se conecta a hardware real.
 """
@@ -24,12 +24,20 @@ import yaml
 from surgical_cell_sim.cell import load_cell
 from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
 from surgical_cell_sim.grasp_object import build_object_sdf, load_object
+from surgical_cell_sim.gripper import (build_wrapper_srdf, build_wrapper_xacro, load_gripper,
+                                       resource_paths)
 from surgical_cell_sim.guard import ensure_no_controller_running
 from surgical_cell_sim.limits import apply_velocity_limits
 from surgical_cell_sim.rviz import write_rviz_config
 from surgical_cell_sim.world import STEP_S, build_world_sdf
 
 MODEL_NAME = 'lite6'
+
+
+def _write(prefix, suffix, text):
+    with NamedTemporaryFile('w', prefix=prefix, suffix=suffix, delete=False) as f:
+        f.write(text)
+        return f.name
 
 
 def launch_setup(context, *args, **kwargs):
@@ -53,17 +61,27 @@ def launch_setup(context, *args, **kwargs):
         update_rate=round(1.0 / STEP_S), use_sim_time=True, robot_type='lite')
 
     # Misma construcción de la descripción que usa MoveIt; solo cambia el plugin.
-    moveit_config = MoveItConfigsBuilder(
+    builder = MoveItConfigsBuilder(
         context=context, controllers_name='fake_controllers',
         dof='6', robot_type='lite', limited='true', attach_to='world',
         ros2_control_plugin='gz_ros2_control/GazeboSimSystem',
         ros2_control_params=control_params,
-    ).to_moveit_configs().to_dict()
+    )
+    resources = ''
+    if LaunchConfiguration('gripper').perform(context).lower() == 'true':
+        # Xacro y SRDF envolventes: el robot oficial más el gripper del equipo en link_eef.
+        cfg = load_gripper(LaunchConfiguration('gripper_file').perform(context) or '')
+        builder.robot_description(file_path=_write('lite6_gripper_', '.urdf.xacro',
+                                                   build_wrapper_xacro(cfg)))
+        builder.robot_description_semantic(file_path=_write('lite6_gripper_', '.srdf.xacro',
+                                                            build_wrapper_srdf(cfg)))
+        resources = resource_paths()
+    moveit_config = builder.to_moveit_configs().to_dict()
     description = {'robot_description': moveit_config['robot_description']}
 
     # Servidor y ventana sin shell intermedio; si uno termina, se apaga toda la simulación.
     gazebo = [ExecuteProcess(cmd=cmd, name=name, output='screen', on_exit=Shutdown(),
-                             additional_env=plugin_environment(), sigterm_timeout='10')
+                             additional_env=plugin_environment(resources), sigterm_timeout='10')
               for name, cmd in zip(('gazebo', 'gazebo_gui'),
                                    gz_commands(gz_executable(), world, engine, gui))]
 
@@ -120,6 +138,9 @@ def generate_launch_description():
         # Objeto de prueba (config/grasp_object.yaml u otro archivo con el mismo formato).
         DeclareLaunchArgument('object', default_value='false'),
         DeclareLaunchArgument('object_file', default_value=''),
+        # Gripper del equipo (config/gripper.yaml u otro archivo): requiere su Xacro.
+        DeclareLaunchArgument('gripper', default_value='false'),
+        DeclareLaunchArgument('gripper_file', default_value=''),
         # Motor de física que usa el launch oficial de UFACTORY.
         DeclareLaunchArgument('physics_engine',
                               default_value='gz-physics-bullet-featherstone-plugin'),

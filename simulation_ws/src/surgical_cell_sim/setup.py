@@ -30,6 +30,7 @@ setup(
             'cell_tests = surgical_cell_sim.cell_tests:main',
             'verify_object = surgical_cell_sim.verify_object:main',
             'verify_friction = surgical_cell_sim.verify_friction:main',
+            'verify_gripper = surgical_cell_sim.verify_gripper:main',
         ],
     },
 )

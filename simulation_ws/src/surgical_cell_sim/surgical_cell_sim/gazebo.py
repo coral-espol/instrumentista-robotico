@@ -29,7 +29,13 @@ def gz_executable() -> str:
     return path
 
 
-def plugin_environment() -> dict:
-    """Permite que Gazebo encuentre gz_ros2_control (lo mismo que hace gz_sim.launch.py)."""
+def plugin_environment(resources: str = '') -> dict:
+    """Permite que Gazebo encuentre gz_ros2_control (lo mismo que hace gz_sim.launch.py).
+
+    resources: valor de GZ_SIM_RESOURCE_PATH, solo si se pasa (mallas `package://` del gripper).
+    """
     paths = [os.environ.get('GZ_SIM_SYSTEM_PLUGIN_PATH', ''), os.environ.get('LD_LIBRARY_PATH', '')]
-    return {'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join(p for p in paths if p)}
+    env = {'GZ_SIM_SYSTEM_PLUGIN_PATH': os.pathsep.join(p for p in paths if p)}
+    if resources:
+        env['GZ_SIM_RESOURCE_PATH'] = resources
+    return env

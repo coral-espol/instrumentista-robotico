@@ -27,6 +27,8 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `surgical_cell_sim/zone_marker_node.py`, `rviz.py` | Zonas como marcas en RViz2 |
 | `surgical_cell_sim/grasp_object.py`, `verify_object.py` | Objeto de prueba y comprobación de reposo (solo Gazebo) |
 | `surgical_cell_sim/friction.py`, `verify_friction.py` | Fricción efectiva en planos inclinados, en los dos motores |
+| `config/gripper.yaml` | Enganche del gripper del equipo (por completar) |
+| `surgical_cell_sim/gripper.py`, `gripper_check.py`, `verify_gripper.py` | Xacro y SRDF envolventes y verificador del gripper |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -103,8 +105,8 @@ ros2 launch surgical_cell_sim lite6_cell_fake.launch.py                         
 En RViz2, panel *MotionPlanning*: arrastrar el marcador, **Plan** y **Execute**. La velocidad
 arranca al 10 % (pestaña *Planning*, *Velocity Scaling*).
 
-Opciones del launch de Gazebo: `gui`, `rviz`, `moveit`, `physics_engine`, `object` y
-`object_file`.
+Opciones del launch de Gazebo: `gui`, `rviz`, `moveit`, `physics_engine`, `object`, `object_file`,
+`gripper` y `gripper_file`.
 
 ### Objeto de prueba
 
@@ -161,6 +163,52 @@ Pruebas unitarias:
 ```bash
 cd simulation_ws && python -m colcon test && python -m colcon test-result --verbose
 ```
+
+## Acoplar el gripper del equipo
+
+El gripper lo diseña otra persona del equipo; aquí solo está la infraestructura para acoplarlo, sin
+ninguna geometría suya. El robot oficial no se modifica y el gripper oficial de UFACTORY
+(`add_gripper`) sigue desactivado. Con `gripper:=true`, el launch genera en `/tmp` un Xacro y un
+SRDF **envolventes**: incluyen el robot oficial y, después, la macro del gripper en `link_eef`
+(el extremo del grupo de planificación), y desactivan la colisión entre su base y `link6`/`link_eef`.
+
+Pasos cuando exista el Xacro del gripper:
+
+1. Completar `config/gripper.yaml` (`xacro_file`, `macro`, `macro_params`, `base_link`,
+   `tcp_frame`, `ignore_collisions`). Mientras falten datos, `gripper:=true` falla con un mensaje.
+2. `ros2 run surgical_cell_sim verify_gripper --config <archivo>`: expande el Xacro y comprueba
+   robot oficial intacto, base fija sobre `link_eef`, nombres únicos, masa e inercia válidas, masa
+   total (objetivo preliminar ≤ 350 g), colisión definida, mallas existentes, articulaciones
+   (límites, `mimic`, cuántas son actuadas) y distancia brida → punto de agarre (preferible
+   10-13 cm, máximo preliminar 15 cm). Los umbrales de masa y distancia solo avisan.
+3. `ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py gripper:=true gripper_file:=<archivo>`.
+
+Lo que se necesita del autor del gripper:
+
+| Dato | Para qué |
+|---|---|
+| Xacro con una macro que reciba el padre (`parent`) y la pose respecto a él | Acoplarlo a `link_eef` |
+| Marco del punto de agarre | Medir la distancia desde la brida; fijar `tcp_offset_m` |
+| Mallas visuales y de colisión simples (escala y ubicación) | Visualización y contacto |
+| Masa, centro de masa e inercia de cada pieza | Dinámica en Gazebo y carga en J4/J5 |
+| Tipo de mecanismo, articulaciones, ejes, límites, cuál es actuada y cuáles `mimic` | Control y motor de física |
+| Apertura, fuerza y velocidad máximas | Órdenes de apertura y cierre |
+| Material de las puntas | Fricción del agarre |
+| Comandos del ESP32, comunicación y lecturas que ofrece, si ofrece alguna | Interfaz con el controlador |
+
+Limitaciones de esta etapa:
+
+* Solo en Gazebo: el modo *fake hardware* usa el launch oficial y no admite el gripper.
+* Supone el robot sin prefijo, como en la celda.
+* No incluye controlador ni `ros2_control` del gripper (etapa siguiente). El Xacro del gripper
+  puede traer los suyos, pero aún no se cargan ni se prueban.
+* Gazebo fusiona los eslabones unidos por articulaciones fijas en su padre: las partes fijas del
+  gripper no aparecen como eslabones propios (se comprobó con una pieza ficticia: `link6` pasó de
+  0,130 a 0,180 kg). Las partes móviles sí serán eslabones separados.
+* Las mallas `package://` se resuelven porque, con `gripper:=true`, `GZ_SIM_RESOURCE_PATH` incluye
+  los `share` de ROS; no se probó con una malla real.
+* Las pruebas usan `test/fixtures/pieza_prueba.xacro`, un bloque sin articulaciones, de medidas y
+  masa arbitrarias. **No es un gripper**: solo comprueba el acoplamiento (Xacro, MoveIt y Gazebo).
 
 ## Decisiones
 

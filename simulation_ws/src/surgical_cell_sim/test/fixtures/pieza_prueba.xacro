@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!-- PIEZA DE PRUEBA DE LA INSTALACIÓN. NO ES UN GRIPPER ni representa el del proyecto: un bloque
+     rígido sin articulaciones, con dimensiones y masa arbitrarias, que sirve para comprobar que
+     el Xacro envolvente, MoveIt y Gazebo aceptan algo acoplado a link_eef. No se instala. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="pieza_prueba" params="parent xyz:='0 0 0' rpy:='0 0 0' tcp_z:=0.11">
+    <link name="pieza_base">
+      <inertial>
+        <mass value="0.05"/>
+        <inertia ixx="1.0e-5" iyy="1.0e-5" izz="1.0e-5" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual>
+        <geometry><box size="0.04 0.04 0.02"/></geometry>
+        <material name="pieza_gris"><color rgba="0.5 0.5 0.5 1"/></material>
+      </visual>
+      <collision><geometry><box size="0.04 0.04 0.02"/></geometry></collision>
+    </link>
+    <joint name="pieza_montaje" type="fixed">
+      <parent link="${parent}"/>
+      <child link="pieza_base"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="pieza_tcp"/>
+    <joint name="pieza_tcp_joint" type="fixed">
+      <parent link="pieza_base"/>
+      <child link="pieza_tcp"/>
+      <origin xyz="0 0 ${tcp_z}" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+</robot>
