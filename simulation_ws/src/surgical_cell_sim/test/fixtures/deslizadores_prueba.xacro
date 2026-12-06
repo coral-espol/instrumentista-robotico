@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!-- BANCO DE PRUEBA DEL CONTROL. NO ES UN GRIPPER ni representa el del proyecto: una base y dos
+     deslizadores prismáticos, uno `mimic` del otro, con medidas y masas arbitrarias. Sirve para
+     comprobar el controlador, ros2_control, MoveIt y el soporte de `mimic` del motor de física.
+     No se instala. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="deslizador" params="name y_sign">
+    <link name="dz_${name}">
+      <inertial>
+        <mass value="0.01"/>
+        <inertia ixx="1.0e-6" iyy="1.0e-6" izz="1.0e-6" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual>
+        <geometry><box size="0.01 0.01 0.03"/></geometry>
+        <material name="dz_${name}_color"><color rgba="0.8 0.4 0.1 1"/></material>
+      </visual>
+      <collision><geometry><box size="0.01 0.01 0.03"/></geometry></collision>
+    </link>
+  </xacro:macro>
+
+  <xacro:macro name="deslizadores_prueba" params="parent xyz:='0 0 0' rpy:='0 0 0'">
+    <link name="dz_base">
+      <inertial>
+        <mass value="0.05"/>
+        <inertia ixx="1.0e-5" iyy="1.0e-5" izz="1.0e-5" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <visual>
+        <geometry><box size="0.04 0.04 0.02"/></geometry>
+        <material name="dz_base_color"><color rgba="0.5 0.5 0.5 1"/></material>
+      </visual>
+      <collision><geometry><box size="0.04 0.04 0.02"/></geometry></collision>
+    </link>
+    <joint name="dz_montaje" type="fixed">
+      <parent link="${parent}"/>
+      <child link="dz_base"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <xacro:deslizador name="a" y_sign="1"/>
+    <xacro:deslizador name="b" y_sign="-1"/>
+    <joint name="dz_a_j" type="prismatic">
+      <parent link="dz_base"/>
+      <child link="dz_a"/>
+      <origin xyz="0 0.02 0.025" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="0" upper="0.01" effort="10" velocity="0.1"/>
+    </joint>
+    <joint name="dz_b_j" type="prismatic">
+      <parent link="dz_base"/>
+      <child link="dz_b"/>
+      <origin xyz="0 -0.02 0.025" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-0.01" upper="0" effort="10" velocity="0.1"/>
+      <mimic joint="dz_a_j" multiplier="-1" offset="0"/>
+    </joint>
+    <link name="dz_tcp"/>
+    <joint name="dz_tcp_j" type="fixed">
+      <parent link="dz_base"/>
+      <child link="dz_tcp"/>
+      <origin xyz="0 0 0.11" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+</robot>

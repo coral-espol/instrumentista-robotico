@@ -2,11 +2,15 @@ import os
 import xml.etree.ElementTree as ET
 
 import pytest
+import yaml
 
-from surgical_cell_sim.gripper import (build_wrapper_srdf, build_wrapper_xacro, collision_pairs,
-                                       load_gripper, resource_paths)
+from surgical_cell_sim.gripper import (action_name, add_moveit_controller, build_wrapper_srdf,
+                                       build_wrapper_xacro, collision_pairs, control_enabled,
+                                       controller_params, load_gripper, merge_controller_params,
+                                       resource_paths)
 from surgical_cell_sim.gripper_check import (FAIL, INFO, PASS, URDF_MAPPINGS, WARN,
-                                             check_description, expand)
+                                             Description, check_description, expand,
+                                             mimic_relations, recommended_gain)
 
 HERE = os.path.dirname(__file__)
 FIXTURE = os.path.join(HERE, 'fixtures', 'pieza_prueba.xacro')
@@ -163,3 +167,143 @@ def test_fixture_expands_in_official_robot():
         final = expand(path, URDF_MAPPINGS)
     names = [j.get('name') for j in ET.fromstring(final).findall('joint')]
     assert 'pieza_montaje' in names and 'joint6' in names
+
+
+# ---- control (etapa 5) ----
+BENCH = os.path.join(HERE, 'fixtures', 'deslizadores_prueba.yaml')
+FINGER = ('<link name="d">' + INERTIAL + '<visual>' + BOX + '</visual><collision>' + BOX + '</collision></link>'
+          '<joint name="j" type="prismatic"><parent link="g_base"/><child link="d"/>'
+          '<limit lower="0" upper="0.02" effort="5" velocity="0.1"/></joint>')
+
+
+@pytest.fixture
+def bench(tmp_path):
+    text = open(BENCH, encoding='utf-8').read().replace('{fixtures}', os.path.join(HERE, 'fixtures'))
+    path = tmp_path / 'bench.yaml'
+    path.write_text(text, encoding='utf-8')
+    return load_gripper(str(path))
+
+
+def test_no_control_by_default():
+    assert not control_enabled({})
+    assert not control_enabled({'control': {'joint': ''}})
+
+
+def test_control_defaults_and_validation(bench, tmp_path):
+    assert control_enabled(bench) and bench['control']['type'] == 'trajectory'
+    assert bench['control']['controller'] == 'gripper_controller'
+
+    def load(**changes):
+        cfg = {'xacro_file': '/x', 'macro': 'm', 'base_link': 'b', 'control': {'joint': 'j', **changes}}
+        path = tmp_path / 'c.yaml'
+        path.write_text(yaml.safe_dump({'gripper': cfg}), encoding='utf-8')
+        return load_gripper(str(path))
+    assert load()['control']['tolerance'] == 0.002
+    for bad in ({'type': 'otro'}, {'tolerance': 0}, {'mimic_joints': ['j']}, {'joint': 'a b'},
+                {'max_acceleration': 0}):
+        with pytest.raises(ValueError):
+            load(**bad)
+
+
+def test_ros2_control_block_in_wrapper(bench):
+    block = ET.fromstring(build_wrapper_xacro(bench)).find('ros2_control')
+    assert block.find('hardware/plugin').text == '$(arg ros2_control_plugin)'
+    joints = {j.get('name'): j for j in block.findall('joint')}
+    assert [c.get('name') for c in joints['dz_a_j'].findall('command_interface')] == ['position']
+    assert joints['dz_b_j'].find('command_interface') is None      # mimic: solo estado
+    assert [s.get('name') for s in joints['dz_b_j'].findall('state_interface')] == ['position', 'velocity']
+    bench['control']['add_ros2_control'] = False
+    assert ET.fromstring(build_wrapper_xacro(bench)).find('ros2_control') is None
+
+
+def test_controller_params_by_type(bench):
+    trajectory = controller_params(bench)
+    assert trajectory['type'] == 'joint_trajectory_controller/JointTrajectoryController'
+    assert trajectory['params']['joints'] == ['dz_a_j']
+    assert trajectory['params']['constraints']['dz_a_j']['goal'] == 0.002
+    assert action_name(bench) == '/gripper_controller/follow_joint_trajectory'
+    bench['control']['type'] = 'parallel_gripper'
+    parallel = controller_params(bench)
+    assert parallel['type'] == 'parallel_gripper_action_controller/GripperActionController'
+    assert parallel['params']['joint'] == 'dz_a_j' and parallel['params']['allow_stalling'] is True
+    assert action_name(bench) == '/gripper_controller/gripper_cmd'
+
+
+def test_merge_controller_params_keeps_original(bench):
+    vendor = {'controller_manager': {'ros__parameters': {'lite6_traj_controller': {'type': 't'}}},
+              'lite6_traj_controller': {'ros__parameters': {'joints': ['joint1']}}}
+    merged = merge_controller_params(vendor, bench)
+    assert 'gripper_controller' not in vendor['controller_manager']['ros__parameters']
+    assert merged['controller_manager']['ros__parameters']['lite6_traj_controller'] == {'type': 't'}
+    assert merged['gripper_controller']['ros__parameters']['joints'] == ['dz_a_j']
+
+
+def test_moveit_controller_entry(bench):
+    config = {'moveit_simple_controller_manager': {'controller_names': ['arm'], 'arm': {'joints': ['joint1']}},
+              'robot_description_planning': {'joint_limits': {'joint1': {'max_velocity': 1.0}}}}
+    full = add_moveit_controller(config, bench)
+    assert full['robot_description_planning']['joint_limits']['dz_a_j'] == {
+        'has_acceleration_limits': True, 'max_acceleration': 1.0}
+    assert 'dz_a_j' not in config['robot_description_planning']['joint_limits']
+    result = full['moveit_simple_controller_manager']
+    assert config['moveit_simple_controller_manager']['controller_names'] == ['arm']
+    assert result['controller_names'] == ['arm', 'gripper_controller']
+    assert result['gripper_controller'] == {'type': 'FollowJointTrajectory',
+                                            'action_ns': 'follow_joint_trajectory', 'joints': ['dz_a_j']}
+    bench['control']['type'] = 'parallel_gripper'
+    entry = add_moveit_controller(config, bench)['moveit_simple_controller_manager']['gripper_controller']
+    assert entry == {'type': 'ParallelGripperCommand', 'action_ns': 'gripper_cmd',
+                     'joints': ['dz_a_j'], 'command_joint': 'dz_a_j'}
+
+
+def test_bench_passes_control_checks_when_expanded(bench, tmp_path):
+    pytest.importorskip('xacro')
+    pytest.importorskip('ament_index_python')
+    official = ('<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="r"><xacro:include '
+                'filename="$(find xarm_description)/urdf/xarm_device.urdf.xacro"/></robot>')
+    paths = {}
+    for name, text in (('g', build_wrapper_xacro(bench)), ('v', official)):
+        paths[name] = tmp_path / f'{name}.xacro'
+        paths[name].write_text(text, encoding='utf-8')
+    final, vendor = expand(str(paths['g']), URDF_MAPPINGS), expand(str(paths['v']), URDF_MAPPINGS)
+    results = check_description(final, vendor, bench)
+    assert not [r for r in results if r[0] in (FAIL, WARN)], results
+    assert mimic_relations(Description(final), ['dz_b_j']) == {'dz_b_j': ('dz_a_j', -1.0, 0.0)}
+
+
+def test_control_checks_detect_inconsistencies():
+    urdf = gripper(FINGER)
+    cfg = {**CFG, 'control': {'joint': 'otra', 'mimic_joints': [], 'open_position': 0.5, 'close_position': 0.0}}
+    results = check_description(urdf, VENDOR, cfg)
+    assert status(results, 'articulación actuada = control.joint') == FAIL
+    assert status(results, 'ros2_control del gripper') == FAIL            # sin interfaz de comando
+    good = {**cfg, 'control': {**cfg['control'], 'joint': 'j'}}
+    results = check_description(urdf, VENDOR, good)
+    assert status(results, 'articulación actuada') == PASS
+    assert status(results, 'control.max_acceleration') == WARN
+    assert status(results, 'control.open_position') == FAIL               # 0.5 fuera de [0, 0.02]
+    assert status(results, 'control.close_position') == PASS
+
+
+def test_srdf_gripper_group(bench):
+    srdf = ET.fromstring(build_wrapper_srdf(bench))
+    assert srdf.find("group[@name='gripper']/joint").get('name') == 'dz_a_j'
+    states = {g.get('name'): float(g.find('joint').get('value')) for g in srdf.findall('group_state')}
+    assert states == {'open': 0.01, 'close': 0.0}
+    bench['control']['close_position'] = None
+    assert [g.get('name') for g in ET.fromstring(build_wrapper_srdf(bench)).findall('group_state')] == ['open']
+    assert ET.fromstring(build_wrapper_srdf({**bench, 'control': {'joint': ''}})).find("group[@name='gripper']") is None
+
+
+def test_recommended_gain_and_check():
+    # 1 cm de recorrido, 0,1 m/s y 1000 Hz: ganancia máxima 0,01, recomendada 0,005.
+    assert recommended_gain(0.1, 0.01, 1000.0) == pytest.approx(0.005)
+    urdf = gripper(FINGER.replace('upper="0.02"', 'upper="0.01"').replace('velocity="0.1"', 'velocity="0.1"'))
+    base = {**CFG, 'control': {'joint': 'j', 'mimic_joints': [], 'type': 'parallel_gripper',
+                               'open_position': 0.01, 'close_position': 0.0, 'max_acceleration': 1.0}}
+    name = 'control.position_gain'
+    assert status(check_description(urdf, VENDOR, base), name) == WARN             # 0,1 por defecto
+    good = {**base, 'control': {**base['control'], 'position_gain': 0.005}}
+    assert status(check_description(urdf, VENDOR, good), name) == PASS
+    traj = {**base, 'control': {**base['control'], 'type': 'trajectory'}}
+    assert not [r for r in check_description(urdf, VENDOR, traj) if r[1].startswith(name)]

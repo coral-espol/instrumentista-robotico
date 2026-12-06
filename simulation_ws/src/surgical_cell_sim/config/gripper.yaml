@@ -10,3 +10,19 @@ gripper:
   base_link: ''         # primer eslabón del gripper, el que cuelga de parent_link
   tcp_frame: ''         # marco del punto de agarre (vacío: no se comprueba)
   ignore_collisions: [] # pares [eslabón1, eslabón2] que se tocan por diseño, p. ej. dedo y base
+
+  # Control (etapa 5). Solo se usa si `control.joint` está definido: el montaje funciona sin él.
+  # Las cinco primeras claves dependen del diseño del gripper y quedan vacías hasta conocerlo.
+  control:
+    joint: ''             # única articulación actuada, la que recibe las órdenes
+    mimic_joints: []      # articulaciones acopladas (`mimic`): solo se leen, no se comandan
+    open_position: null   # posición de la articulación con el gripper abierto (m o rad)
+    close_position: null  # posición con el gripper cerrado
+    max_acceleration: null  # aceleración máxima de la articulación para MoveIt (m/s² o rad/s²)
+    # Lo siguiente son valores por defecto de la simulación, no del gripper:
+    controller: gripper_controller   # nombre del controlador en ros2_control
+    type: trajectory      # trajectory: joint_trajectory_controller (ya instalado)
+                          # parallel_gripper: parallel_gripper_controller (hay que instalarlo)
+    tolerance: 0.002      # error admitido al dar por alcanzada una posición (m o rad)
+    position_gain: null   # position_proportional_gain de gz_ros2_control (null: el del plugin, 0.1)
+    add_ros2_control: true  # false si el Xacro del gripper ya declara su <ros2_control>

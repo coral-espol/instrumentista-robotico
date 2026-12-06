@@ -1,0 +1,17 @@
+# Configuración del banco de pruebas del control (no es un gripper). Antes de usarla, sustituir
+# {fixtures} por la ruta absoluta de esta carpeta.
+gripper:
+  xacro_file: '{fixtures}/deslizadores_prueba.xacro'
+  macro: deslizadores_prueba
+  macro_params: {parent: link_eef}
+  parent_link: link_eef
+  base_link: dz_base
+  tcp_frame: dz_tcp
+  ignore_collisions: [[dz_base, dz_a], [dz_base, dz_b]]
+  control:
+    joint: dz_a_j
+    mimic_joints: [dz_b_j]
+    open_position: 0.01
+    close_position: 0.0
+    max_acceleration: 1.0   # arbitrario, solo para el banco de pruebas
+    position_gain: 0.005    # ver README: gripper paralelo en simulación

@@ -31,6 +31,9 @@ setup(
             'verify_object = surgical_cell_sim.verify_object:main',
             'verify_friction = surgical_cell_sim.verify_friction:main',
             'verify_gripper = surgical_cell_sim.verify_gripper:main',
+            'gripper_command = surgical_cell_sim.gripper_command:main',
+            'verify_gripper_control = surgical_cell_sim.verify_gripper_control:main',
+            'verify_gripper_moveit = surgical_cell_sim.verify_gripper_moveit:main',
         ],
     },
 )

@@ -29,6 +29,7 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `surgical_cell_sim/friction.py`, `verify_friction.py` | Fricción efectiva en planos inclinados, en los dos motores |
 | `config/gripper.yaml` | Enganche del gripper del equipo (por completar) |
 | `surgical_cell_sim/gripper.py`, `gripper_check.py`, `verify_gripper.py` | Xacro y SRDF envolventes y verificador del gripper |
+| `surgical_cell_sim/gripper_command.py`, `verify_gripper_control.py`, `verify_gripper_moveit.py` | Abrir y cerrar el gripper, por el controlador y por MoveIt |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -196,12 +197,64 @@ Lo que se necesita del autor del gripper:
 | Material de las puntas | Fricción del agarre |
 | Comandos del ESP32, comunicación y lecturas que ofrece, si ofrece alguna | Interfaz con el controlador |
 
+### Control del gripper
+
+Si `gripper.control.joint` está definido en `gripper.yaml`, el launch añade, sin tocar los archivos
+oficiales: un `<ros2_control>` para esa articulación (solo comando de posición; las articulaciones
+`mimic` únicamente exponen su estado), un controlador en `ros2_control`, su entrada en el gestor de
+controladores de MoveIt y un grupo de planificación `gripper` con los estados `open` y `close`.
+Todo sale de la configuración: ningún nombre de articulación está escrito en el código.
+
+| `control.type` | Controlador | Acción | Estado |
+|---|---|---|---|
+| `trajectory` (por defecto) | `joint_trajectory_controller` (ya instalado) | `/<controlador>/follow_joint_trajectory` | Probado |
+| `parallel_gripper` | `parallel_gripper_action_controller/GripperActionController` (paquete `ros-jazzy-parallel-gripper-controller`, hay que instalarlo) | `/<controlador>/gripper_cmd` | Probado |
+
+Con el controlador de trayectoria no hay fuerza máxima ni detección de bloqueo. El de gripper
+paralelo ofrece `max_effort`, `allow_stalling` y `stalled`; la configuración generada activa
+`allow_stalling`: si la articulación se detiene (velocidad bajo 1 mm/s durante 1 s), la acción
+termina con éxito y `stalled` verdadero. Cuál usar depende de qué admita el ESP32, que no se conoce.
+
+Comandos, con la simulación lanzada con `gripper:=true`:
+
+```bash
+ros2 run surgical_cell_sim gripper_command open          # o close, o --position 0.004
+ros2 run surgical_cell_sim verify_gripper_control        # pruebas 3 y 4: abrir y cerrar, y que el mimic siga
+ros2 run surgical_cell_sim verify_gripper_moveit         # lo mismo a través de MoveIt (grupo gripper)
+```
+
+Se probó con `test/fixtures/deslizadores_prueba.xacro` (base y dos deslizadores, uno `mimic` del
+otro, de medidas y masas arbitrarias; **no es un gripper**) con *bullet-featherstone*:
+el controlador se activa, abrir y cerrar llegan al objetivo (tolerancia 2 mm), el `mimic` sigue a
+la articulación principal con su multiplicador (gz_ros2_control lo registra y el motor lo aplica)
+y MoveIt planifica y ejecuta ambos movimientos. El brazo mantiene sus 20/20 de `verify_motion`.
+
+Notas:
+
+* **Ganancia de posición (`control.position_gain`, solo con `parallel_gripper`).** `gz_ros2_control`
+  convierte la posición pedida en una velocidad: ganancia × error × frecuencia del controlador
+  (1000 Hz). Si esa velocidad supera el límite de la articulación, el movimiento colapsa a unos
+  0,9 mm/s, el controlador lo toma por bloqueo y termina sin llegar. Medido con el banco (recorrido
+  1 cm, límite 0,1 m/s): ganancia 0,005 llega; 0,02, 0,1 (la del plugin) y 1 no. `verify_gripper`
+  recomienda `ganancia <= 0,5 · velocidad máxima / (recorrido · 1000)` y avisa si no se cumple.
+  El controlador de trayectoria no lo sufre porque su consigna avanza poco a poco.
+* El controlador paralelo da por terminado el movimiento al detenerse, así que puede quedar a
+  menos de 1 mm del objetivo (en las pruebas, entre 0,5 y 0,6 mm); la tolerancia de las pruebas es
+  de 2 mm.
+* Pedir una posición más allá del tope mecánico (0,02 m con tope en 0,01 m) deja la articulación en
+  el tope y `gripper_command` lo informa como "se detuvo antes" (código 2).
+* MoveIt necesita un límite de aceleración para la articulación del gripper
+  (`control.max_acceleration`); sin él no puede planificarla, aunque el controlador sí responde.
+* Cerrar sobre un objeto no está probado, solo contra el tope mecánico. Con el controlador de
+  trayectoria la acción lo informaría como fallo de tolerancia; con el paralelo, como bloqueo.
+* El plugin de hardware del Xacro envolvente es el de simulación (`$(arg ros2_control_plugin)`).
+  Con el gripper real, el ESP32 necesitará su propia interfaz de hardware.
+
 Limitaciones de esta etapa:
 
 * Solo en Gazebo: el modo *fake hardware* usa el launch oficial y no admite el gripper.
 * Supone el robot sin prefijo, como en la celda.
-* No incluye controlador ni `ros2_control` del gripper (etapa siguiente). El Xacro del gripper
-  puede traer los suyos, pero aún no se cargan ni se prueban.
+* Si el Xacro del gripper ya trae su propio `<ros2_control>`, poner `control.add_ros2_control: false`.
 * Gazebo fusiona los eslabones unidos por articulaciones fijas en su padre: las partes fijas del
   gripper no aparecen como eslabones propios (se comprobó con una pieza ficticia: `link6` pasó de
   0,130 a 0,180 kg). Las partes móviles sí serán eslabones separados.

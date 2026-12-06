@@ -24,8 +24,9 @@ import yaml
 from surgical_cell_sim.cell import load_cell
 from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
 from surgical_cell_sim.grasp_object import build_object_sdf, load_object
-from surgical_cell_sim.gripper import (build_wrapper_srdf, build_wrapper_xacro, load_gripper,
-                                       resource_paths)
+from surgical_cell_sim.gripper import (add_moveit_controller, build_wrapper_srdf,
+                                       build_wrapper_xacro, control_enabled, load_gripper,
+                                       merge_controller_params, resource_paths)
 from surgical_cell_sim.guard import ensure_no_controller_running
 from surgical_cell_sim.limits import apply_velocity_limits
 from surgical_cell_sim.rviz import write_rviz_config
@@ -41,6 +42,7 @@ def _write(prefix, suffix, text):
 
 
 def launch_setup(context, *args, **kwargs):
+    gripper = None      # configuración del gripper, solo con gripper:=true
     gui = LaunchConfiguration('gui').perform(context).lower() == 'true'
     engine = LaunchConfiguration('physics_engine').perform(context)
 
@@ -54,11 +56,18 @@ def launch_setup(context, *args, **kwargs):
         f.write(build_world_sdf(cell, models))
         world = f.name
 
+    if LaunchConfiguration('gripper').perform(context).lower() == 'true':
+        gripper = load_gripper(LaunchConfiguration('gripper_file').perform(context) or '')
+
     # Controladores del fabricante, con el reloj y la frecuencia propios de la simulación.
     control_params = generate_ros2_control_params_temp_file(
         os.path.join(get_package_share_directory('xarm_controller'),
                      'config', 'lite6_controllers.yaml'),
         update_rate=round(1.0 / STEP_S), use_sim_time=True, robot_type='lite')
+    if gripper and control_enabled(gripper):
+        with open(control_params, 'r', encoding='utf-8') as f:
+            merged = merge_controller_params(yaml.safe_load(f), gripper)
+        control_params = _write('controladores_', '.yaml', yaml.safe_dump(merged))
 
     # Misma construcción de la descripción que usa MoveIt; solo cambia el plugin.
     builder = MoveItConfigsBuilder(
@@ -68,15 +77,16 @@ def launch_setup(context, *args, **kwargs):
         ros2_control_params=control_params,
     )
     resources = ''
-    if LaunchConfiguration('gripper').perform(context).lower() == 'true':
+    if gripper:
         # Xacro y SRDF envolventes: el robot oficial más el gripper del equipo en link_eef.
-        cfg = load_gripper(LaunchConfiguration('gripper_file').perform(context) or '')
         builder.robot_description(file_path=_write('lite6_gripper_', '.urdf.xacro',
-                                                   build_wrapper_xacro(cfg)))
+                                                   build_wrapper_xacro(gripper)))
         builder.robot_description_semantic(file_path=_write('lite6_gripper_', '.srdf.xacro',
-                                                            build_wrapper_srdf(cfg)))
+                                                            build_wrapper_srdf(gripper)))
         resources = resource_paths()
     moveit_config = builder.to_moveit_configs().to_dict()
+    if gripper and control_enabled(gripper):
+        moveit_config = add_moveit_controller(moveit_config, gripper)
     description = {'robot_description': moveit_config['robot_description']}
 
     # Servidor y ventana sin shell intermedio; si uno termina, se apaga toda la simulación.
@@ -91,6 +101,7 @@ def launch_setup(context, *args, **kwargs):
     controllers = Node(
         package='controller_manager', executable='spawner', output='screen',
         arguments=['joint_state_broadcaster', 'lite6_traj_controller',
+                   *([gripper['control']['controller']] if gripper and control_enabled(gripper) else []),
                    '--controller-manager', '/controller_manager'])
 
     nodes = [

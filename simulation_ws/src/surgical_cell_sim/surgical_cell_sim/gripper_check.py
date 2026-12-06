@@ -18,6 +18,14 @@ TCP_PREFERRED_M = (0.10, 0.13)      # brida -> punto de agarre, preferible
 TCP_MAX_M = 0.15                    # máximo preliminar
 
 Result = Tuple[str, str, str]
+PLUGIN_GAIN_DEFAULT = 0.1      # position_proportional_gain por defecto de gz_ros2_control
+GAIN_MARGIN = 0.5              # se recomienda la mitad del máximo, por seguridad
+
+
+def recommended_gain(velocity: float, travel: float, rate_hz: float) -> float:
+    """Ganancia máxima recomendada para que un salto de todo el recorrido no pida más velocidad
+    que el límite de la articulación: velocidad pedida = ganancia * error * frecuencia."""
+    return GAIN_MARGIN * velocity / (travel * rate_hz)
 
 
 def _floats(text: Optional[str], default='0 0 0') -> List[float]:
@@ -200,6 +208,8 @@ def check_description(final_xml: str, vendor_xml: str, cfg: Dict) -> List[Result
         out.append((WARN, 'un solo grado de libertad actuado',
                     f'hay {len(actuated)}; la propuesta de control asume uno'))
 
+    out += check_control(final, cfg, actuated, mimic_names)
+
     tcp = cfg.get('tcp_frame')
     if tcp:
         matrix = final.transform(parent, tcp) if tcp in final.links else None
@@ -214,6 +224,76 @@ def check_description(final_xml: str, vendor_xml: str, cfg: Dict) -> List[Result
                         f'máximo preliminar {100 * TCP_MAX_M:.0f} cm)'))
     else:
         out.append((INFO, 'marco del punto de agarre', 'gripper.tcp_frame sin definir: no se comprueba'))
+    return out
+
+
+def mimic_relations(final: Description, joints) -> Dict[str, Tuple[str, float, float]]:
+    """{articulación mimic: (articulación de referencia, multiplicador, desfase)}."""
+    out = {}
+    for name in joints:
+        mimic = final.joints[name].find('mimic')
+        out[name] = (mimic.get('joint'), float(mimic.get('multiplier', 1.0)),
+                     float(mimic.get('offset', 0.0)))
+    return out
+
+
+def check_control(final: Description, cfg: Dict, actuated: List[str], mimic_names: List[str]) -> List[Result]:
+    """Coherencia entre el URDF y la sección `control` de la configuración."""
+    control = cfg.get('control') or {}
+    joint = control.get('joint')
+    if not joint:
+        return [(INFO, 'control del gripper', 'gripper.control.joint sin definir: no se comprueba')]
+    out: List[Result] = []
+    if actuated != [joint]:
+        out.append((FAIL, 'articulación actuada = control.joint',
+                    f"el URDF tiene {', '.join(actuated) or 'ninguna'} y la configuración {joint}"))
+    else:
+        out.append((PASS, 'articulación actuada = control.joint', joint))
+    declared = sorted(control.get('mimic_joints') or [])
+    out.append((PASS if declared == sorted(mimic_names) else FAIL, 'mimic de la configuración = URDF',
+                '' if declared == sorted(mimic_names) else f"URDF {sorted(mimic_names)}, configuración {declared}"))
+
+    commanded, states = {}, {}
+    for block in final.root.findall('ros2_control'):
+        for element in block.findall('joint'):
+            commanded.setdefault(element.get('name'), []).extend(
+                c.get('name') for c in element.findall('command_interface'))
+            states.setdefault(element.get('name'), []).extend(
+                c.get('name') for c in element.findall('state_interface'))
+    problems = []
+    if 'position' not in commanded.get(joint, []):
+        problems.append(f'{joint}: sin interfaz de comando position')
+    if len(states.get(joint, [])) != len(set(states.get(joint, []))):
+        problems.append(f'{joint}: declarada en más de un <ros2_control>')
+    if joint not in states or 'position' not in states[joint]:
+        problems.append(f'{joint}: sin interfaz de estado position')
+    problems += [f'{m}: un mimic no debe tener interfaz de comando' for m in mimic_names if commanded.get(m)]
+    out.append((FAIL if problems else PASS, 'ros2_control del gripper', '; '.join(problems)))
+
+    limit = final.joints[joint].find('limit') if joint in final.joints else None
+    for key in ('open_position', 'close_position'):
+        value = control.get(key)
+        if value is None:
+            out.append((INFO, f'control.{key}', 'sin definir'))
+        elif limit is not None and not float(limit.get('lower', 0)) <= value <= float(limit.get('upper', 0)):
+            out.append((FAIL, f'control.{key} dentro de los límites',
+                        f"{value} fuera de [{limit.get('lower')}, {limit.get('upper')}]"))
+        else:
+            out.append((PASS, f'control.{key} dentro de los límites', f'{value}'))
+    if control.get('type') == 'parallel_gripper' and limit is not None:
+        from surgical_cell_sim.world import STEP_S
+        travel = float(limit.get('upper', 0)) - float(limit.get('lower', 0))
+        limit_velocity = float(limit.get('velocity', 0))
+        if travel > 0 and limit_velocity > 0:
+            best = recommended_gain(limit_velocity, travel, 1.0 / STEP_S)
+            gain = control.get('position_gain') or PLUGIN_GAIN_DEFAULT
+            detail = (f'ganancia {gain:g} (por defecto del plugin: {PLUGIN_GAIN_DEFAULT}); '
+                      f'recomendada <= {best:.3g} para recorrido {travel:g} y velocidad máx {limit_velocity:g}')
+            out.append((PASS if gain <= best / GAIN_MARGIN else WARN,
+                        'control.position_gain compatible con el límite de velocidad', detail))
+    if control.get('max_acceleration') is None:
+        out.append((WARN, 'control.max_acceleration',
+                    'sin definir: MoveIt no podrá planificar el gripper (el controlador sí responde)'))
     return out
 
 
