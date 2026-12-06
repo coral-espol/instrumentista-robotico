@@ -39,7 +39,7 @@ def _origin(element) -> Tuple[List[float], List[float]]:
     return _floats(origin.get('xyz')), _floats(origin.get('rpy'))
 
 
-def _matrix(xyz, rpy):
+def pose_matrix(xyz, rpy):
     r, p, y = rpy
     cr, sr, cp, sp, cy, sy = math.cos(r), math.sin(r), math.cos(p), math.sin(p), math.cos(y), math.sin(y)
     rot = [[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
@@ -48,7 +48,7 @@ def _matrix(xyz, rpy):
     return [rot[0] + [xyz[0]], rot[1] + [xyz[1]], rot[2] + [xyz[2]], [0, 0, 0, 1]]
 
 
-def _multiply(a, b):
+def multiply(a, b):
     return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
 
 
@@ -77,12 +77,12 @@ class Description:
 
     def transform(self, ancestor: str, link: str):
         """Transformación de `link` respecto a `ancestor`, con las articulaciones en cero."""
-        matrix, current = _matrix([0] * 3, [0] * 3), link
+        matrix, current = pose_matrix([0] * 3, [0] * 3), link
         while current != ancestor:
             joint = self.parent_joint.get(current)
             if joint is None:
                 return None
-            matrix = _multiply(_matrix(*_origin(joint)), matrix)
+            matrix = multiply(pose_matrix(*_origin(joint)), matrix)
             current = joint.find('parent').get('link')
         return matrix
 
@@ -305,3 +305,14 @@ def expand(path: str, mappings: Dict[str, str]) -> str:
 # Argumentos con los que el launch de Gazebo construye el robot (xarm_device.urdf.xacro).
 URDF_MAPPINGS = {'dof': '6', 'robot_type': 'lite', 'limited': 'true', 'attach_to': 'world',
                  'ros2_control_plugin': 'gz_ros2_control/GazeboSimSystem'}
+
+
+def expanded_urdf(cfg: Dict) -> str:
+    """URDF del robot con el gripper de la configuración, expandido como lo hace el launch."""
+    import tempfile
+    from surgical_cell_sim.gripper import build_wrapper_xacro
+    with tempfile.TemporaryDirectory(prefix='gripper_') as tmp:
+        path = os.path.join(tmp, 'g.urdf.xacro')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(build_wrapper_xacro(cfg))
+        return expand(path, URDF_MAPPINGS)

@@ -6,9 +6,7 @@ Comprueba la vía que usará el coordinador si mueve el gripper con MoveIt: plan
 hacia la posición abierta y cerrada, y que las articulaciones `mimic` la sigan.
 """
 import argparse
-import os
 import sys
-import tempfile
 import threading
 import time
 
@@ -19,8 +17,8 @@ from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from surgical_assistant.robot_clients import MoveItClient
 
-from surgical_cell_sim.gripper import GRIPPER_GROUP, build_wrapper_xacro, control_enabled, load_gripper
-from surgical_cell_sim.gripper_check import Description, URDF_MAPPINGS, expand, mimic_relations
+from surgical_cell_sim.gripper import GRIPPER_GROUP, control_enabled, load_gripper
+from surgical_cell_sim.gripper_check import Description, expanded_urdf, mimic_relations
 
 
 class Verifier(Node):
@@ -73,11 +71,7 @@ def main():
     if not control_enabled(cfg) or control['open_position'] is None or control['close_position'] is None:
         print('Falta definir gripper.control (joint, open_position, close_position)')
         return 1
-    with tempfile.TemporaryDirectory(prefix='gripper_') as tmp:
-        path = os.path.join(tmp, 'g.urdf.xacro')
-        with open(path, 'w', encoding='utf-8') as f:
-            f.write(build_wrapper_xacro(cfg))
-        relations = mimic_relations(Description(expand(path, URDF_MAPPINGS)), control['mimic_joints'])
+    relations = mimic_relations(Description(expanded_urdf(cfg)), control['mimic_joints'])
     rclpy.init()
     node = Verifier(cfg)
     executor = MultiThreadedExecutor(num_threads=4)

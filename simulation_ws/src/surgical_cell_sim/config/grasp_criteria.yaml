@@ -1,0 +1,14 @@
+# Criterios PROVISIONALES de aceptación de las pruebas de agarre 5-9. Son puntos de partida de
+# trabajo, no requisitos del proyecto: se ajustan cuando se conozcan el gripper y los instrumentos.
+# Los usan surgical_cell_sim/grasp_tests.py y la batería (gripper_tests).
+criteria:
+  min_gap_m: 0.001                 # prueba 5: el cierre se detiene al menos esto antes de la posición cerrada
+  hold_s: 3.0                      # prueba 6: tiempo sosteniendo sin soltar
+  max_translation_drift_m: 0.002   # pruebas 6-8: desplazamiento del objeto respecto a la brida
+  max_rotation_drift_deg: 5.0      # pruebas 6-8: giro del objeto respecto a la brida
+  max_drop_m: 0.005                # pruebas 6-8: caída máxima del objeto bajo su altura inicial relativa
+  lift_height_m: 0.05              # prueba 7: elevación mínima del objeto
+  zone_margin_m: 0.0               # prueba 8: margen exigido hacia dentro de la zona de entrega
+  settle_s: 2.0                    # prueba 9: tiempo final en reposo
+  rest_tolerance_m: 0.002          # prueba 9: movimiento máximo del objeto durante ese tiempo
+  retreat_m: 0.02                  # prueba 9: la brida se aleja esto y el objeto no la sigue

@@ -30,6 +30,7 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `config/gripper.yaml` | Enganche del gripper del equipo (por completar) |
 | `surgical_cell_sim/gripper.py`, `gripper_check.py`, `verify_gripper.py` | Xacro y SRDF envolventes y verificador del gripper |
 | `surgical_cell_sim/gripper_command.py`, `verify_gripper_control.py`, `verify_gripper_moveit.py` | Abrir y cerrar el gripper, por el controlador y por MoveIt |
+| `surgical_cell_sim/gripper_tests.py`, `grasp_tests.py`, `config/grasp_criteria.yaml` | Batería de las 9 pruebas y criterios de aceptación de las pruebas de agarre |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -249,6 +250,36 @@ Notas:
   trayectoria la acción lo informaría como fallo de tolerancia; con el paralelo, como bloqueo.
 * El plugin de hardware del Xacro envolvente es el de simulación (`$(arg ros2_control_plugin)`).
   Con el gripper real, el ESP32 necesitará su propia interfaz de hardware.
+
+### Batería de pruebas del gripper
+
+```bash
+ros2 run surgical_cell_sim gripper_tests --config <gripper.yaml> --output simulation_ws/resultados
+```
+
+Con la simulación lanzada con `gripper:=true`. Ejecuta las pruebas que no dependen de la geometría
+y deja el resto como `PENDIENTE`, con sus requisitos y su criterio de aceptación en el informe.
+
+| # | Prueba | Estado | Qué comprueba |
+|---|---|---|---|
+| 1 | Carga del gripper con el Lite 6 | Implementada | El gripper está en `robot_description`, su controlador activo y sus articulaciones en `/joint_states` |
+| 2 | Montaje | Implementada | La base está donde dice el URDF (1 mm) y la distancia brida → punto de agarre (aviso fuera de 10-13 cm) |
+| 3 | Abrir | Implementada | La articulación llega a `open_position` (2 mm) y las `mimic` la siguen |
+| 4 | Cerrar | Implementada | Ídem con `close_position` |
+| 5 | Contacto con el objeto | Pendiente: gripper real | Al cerrar, la articulación se detiene antes de la posición cerrada |
+| 6 | Agarre estable | Pendiente | El objeto no se mueve respecto a la brida durante `hold_s` ni cae |
+| 7 | Elevación | Pendiente | El objeto sube `lift_height_m` sin deslizarse |
+| 8 | Transporte entre zonas | Pendiente (y zona de entrega definitiva) | Llega a la zona de entrega sin deslizarse ni caer |
+| 9 | Liberación | Pendiente | Tras abrir queda en reposo y no sigue a la brida |
+
+Las pruebas 5-9 necesitan el gripper real, la pose de agarre y un instrumento. Sus criterios están
+programados en `grasp_tests.py` y probados con datos sintéticos (incluidos casos que deben fallar),
+pero **no se han ejecutado en Gazebo**: no hay nada con lo que ejecutarlas sin inventar un gripper.
+Los umbrales de `config/grasp_criteria.yaml` son provisionales. Sin sensor de contacto, la prueba 5
+usa como única evidencia que la articulación se detenga antes de cerrar; las 6-9 usan la pose del
+objeto que informa Gazebo, que **el sistema real no tendrá**.
+
+Un `PENDIENTE` no es un aprobado: mientras quede alguno, el gripper del proyecto no está integrado.
 
 Limitaciones de esta etapa:
 

@@ -34,6 +34,7 @@ setup(
             'gripper_command = surgical_cell_sim.gripper_command:main',
             'verify_gripper_control = surgical_cell_sim.verify_gripper_control:main',
             'verify_gripper_moveit = surgical_cell_sim.verify_gripper_moveit:main',
+            'gripper_tests = surgical_cell_sim.gripper_tests:main',
         ],
     },
 )
