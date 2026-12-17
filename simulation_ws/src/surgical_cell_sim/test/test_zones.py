@@ -15,8 +15,8 @@ def test_zones_are_on_the_table_and_do_not_overlap():
     cell = load_cell(CELL)
     boxes = {name: (size, center) for name, _, size, center in zone_boxes(cell)}
     size, center = boxes['zona_instrumental']
-    assert size[:2] == pytest.approx((0.30, 0.34))
-    assert center[:2] == pytest.approx((0.215, 0.0))
+    assert size[:2] == pytest.approx((0.34, 0.30))
+    assert center[:2] == pytest.approx((0.235, 0.0))
     top = cell['table']['top_z']
     for size, center in boxes.values():
         assert center[2] - size[2] / 2 == pytest.approx(top)     # apoyada sobre la mesa

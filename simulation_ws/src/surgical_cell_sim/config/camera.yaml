@@ -1,0 +1,51 @@
+# CÁMARAS VIRTUALES RGB MONOCULARES para Gazebo Harmonic (sin profundidad).
+#
+# Valores PROVISIONALES: salen del documento de disposición del banco (2026-12-16) y pueden cambiar al
+# montar el banco real. Todo está en metros y radianes, respecto a `frame_id` (el origen del mundo de
+# Gazebo coincide con link_base).
+#
+# Gazebo solo genera imágenes ideales (sin distorsión): ogre2 no soporta el modelo de distorsión. Por
+# eso CameraInfo publica distorsión cero, aunque la cámara real tenga coeficientes (README).
+
+render_engine: ogre2           # motor de render del plugin de sensores (ogre2 | ogre)
+frame_id: link_base            # marco en que están expresadas las poses
+
+# Sensor compartido. Intrínsecos de la calibración de la Logitech MX Brio a 1920x1080
+# (surgical_assistant/config/mx_brio_1920x1080_camera_info.yaml).
+sensor:
+  width: 1920
+  height: 1080
+  fx: 1705.6327701610742
+  fy: 1706.3654009055067
+  cx: 962.6767493964529
+  cy: 486.2061283092063
+  near: 0.05
+  far: 3.0
+  rate_hz: 5.0                 # coincide con max_rate_hz de la detección; el documento sugiere 30 (ver README)
+
+# Cada cámara admite sobreescribir cualquier valor de `sensor` (p. ej. rate_hz) y definir:
+#   xyz        posición del camera_link (x hacia adelante, y a la izquierda, z arriba)
+#   look_at    punto al que mira, con roll 0 (alternativa: rpy: [roll, pitch, yaw])
+#   image_topic / info_topic   tópicos de ROS (por defecto /<nombre>/image_raw y /<nombre>/camera_info)
+#   pole       poste visual (sin colisión) desde la mesa hasta la cámara; radio en m
+cameras:
+  cam1:                        # esquina frontal izquierda de la mesa, 3 cm fuera del canto, a 1,20 m
+    xyz: [0.665, -0.650, 1.200]
+    look_at: [0.140, 0.179, 0.140]
+    pole: {radius: 0.015}
+  cam2:                        # borde lateral derecho, a 0,90 m
+    xyz: [0.335, 0.680, 0.900]
+    look_at: [0.140, 0.179, 0.140]
+    pole: {radius: 0.015}
+
+# Marcadores ArUco planos y visuales sobre la mesa, para comprobar la geometría de las cámaras.
+# Posiciones del documento (marco `mesa`) pasadas a link_base: M0 (75,12), M1 (45,45), M2 (90,30),
+# M3 (45,62) cm.
+markers:
+  dictionary: DICT_4X4_50
+  side_m: 0.06                 # lado del cuadro negro
+  items:
+    - {id: 0, xy: [0.515, 0.100]}
+    - {id: 1, xy: [0.185, -0.200]}
+    - {id: 2, xy: [0.335, 0.250]}
+    - {id: 3, xy: [0.015, -0.200]}

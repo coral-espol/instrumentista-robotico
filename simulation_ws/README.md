@@ -21,6 +21,7 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `config/cell.yaml` | Mesa y zonas de trabajo; lo usan Gazebo, MoveIt, RViz2 y las pruebas |
 | `config/gazebo.yaml` | Límites de velocidad de MoveIt que solo aplican en Gazebo |
 | `config/grasp_object.yaml` | Objeto de prueba para el agarre (valores provisionales) |
+| `config/camera.yaml` | Cámaras virtuales, postes y marcadores ArUco (valores provisionales) |
 | `launch/` | Un launch por modalidad |
 | `surgical_cell_sim/world.py`, `gazebo.py` | Mundo generado desde `cell.yaml` y arranque de Gazebo |
 | `surgical_cell_sim/table_scene_node.py` | Mesa como obstáculo en la escena de MoveIt |
@@ -31,6 +32,7 @@ apoya en aquel como *overlay*: no se copia código entre ambos.
 | `surgical_cell_sim/gripper.py`, `gripper_check.py`, `verify_gripper.py` | Xacro y SRDF envolventes y verificador del gripper |
 | `surgical_cell_sim/gripper_command.py`, `verify_gripper_control.py`, `verify_gripper_moveit.py` | Abrir y cerrar el gripper, por el controlador y por MoveIt |
 | `surgical_cell_sim/gripper_tests.py`, `grasp_tests.py`, `config/grasp_criteria.yaml` | Batería de las 9 pruebas y criterios de aceptación de las pruebas de agarre |
+| `surgical_cell_sim/camera.py`, `camera_check.py`, `verify_cameras.py` | Cámaras RGB virtuales: modelos de Gazebo, puente a ROS, TF y verificación |
 | `surgical_cell_sim/guard.py` | Impide arrancar dos controladores a la vez |
 | `surgical_cell_sim/verify_motion.py` | Prueba corta de movimientos (ambas modalidades) |
 | `surgical_cell_sim/verify_control.py` | Prueba de `ros2_control` sin MoveIt (solo Gazebo) |
@@ -108,7 +110,7 @@ En RViz2, panel *MotionPlanning*: arrastrar el marcador, **Plan** y **Execute**.
 arranca al 10 % (pestaña *Planning*, *Velocity Scaling*).
 
 Opciones del launch de Gazebo: `gui`, `rviz`, `moveit`, `physics_engine`, `object`, `object_file`,
-`gripper` y `gripper_file`.
+`gripper`, `gripper_file`, `cameras` y `camera_file`.
 
 ### Objeto de prueba
 
@@ -165,6 +167,70 @@ Pruebas unitarias:
 ```bash
 cd simulation_ws && python -m colcon test && python -m colcon test-result --verbose
 ```
+
+## Cámaras virtuales
+
+```bash
+ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py cameras:=true         # o camera_file:=/ruta/camera.yaml
+ros2 run surgical_cell_sim verify_cameras --save /tmp/camaras --output simulation_ws/resultados
+ros2 run rqt_image_view rqt_image_view                                          # ver /cam1/image_raw
+```
+
+Dos cámaras **RGB monoculares**, sin profundidad (la Logitech MX Brio no la tiene): `cam1`, en el poste de
+1,20 m de la esquina frontal izquierda, y `cam2`, en el de 0,90 m del borde derecho. Ambas miran al punto
+(0,140; 0,179; 0,140) m de `link_base`. Posiciones, sensor, tópicos y marcadores están en
+`config/camera.yaml`, tomados del documento de disposición del banco (2026-12-16), y son **provisionales**.
+No se fija ninguna ubicación definitiva.
+
+| Elemento | Detalle |
+|---|---|
+| Imagen | `/cam1/image_raw`, `/cam2/image_raw` (`sensor_msgs/Image`, `rgb8`, 1920 × 1080) |
+| Información | `/cam1/camera_info`, `/cam2/camera_info`: K de la calibración, con el punto principal real; distorsión cero |
+| Marcos | `link_base → cam1_link → cam1_optical_frame` (y lo mismo con `cam2`), TF estáticas. La imagen sale con el marco óptico (z adelante, x derecha, y abajo) |
+| Configurable | Posición, orientación (`rpy` o `look_at`), resolución, intrínsecos (campo de visión), frecuencia, planos de recorte, tópicos y marcos |
+| Adicionales | Postes (solo visuales) y cuatro marcadores ArUco `DICT_4X4_50` de 6 cm sobre la mesa (solo visuales) |
+
+Cómo se hizo (comprobado, no supuesto):
+
+* El sensor se declara con `<lens><intrinsics>` y `<projection>`. Solo con `horizontal_fov`, Gazebo deja el
+  punto principal en el centro de la imagen: con la calibración real (cy = 486 en vez de 540) el error era de
+  unos 54 px. Con los intrínsecos, un punto conocido cae a menos de 1 px de lo previsto.
+* **Distorsión:** ogre2 no renderiza el modelo de distorsión (`ImageBrownDistortionModel is not supported in
+  ogre2`), aunque el SDF la declare, y `CameraInfo` sí la anunciaría. Por eso la imagen es ideal y
+  `CameraInfo` lleva distorsión cero. La cámara real sí tiene distorsión: lo que se pruebe aquí no incluye ese
+  efecto.
+* El puente es `ros_gz_bridge` (ya instalado), configurado con un archivo YAML generado. No hace falta
+  `ros_gz_image`.
+* Gazebo escribe una advertencia sobre `gz_frame_id` ("not defined in SDF. Copying"): es un elemento que el
+  plugin lee igualmente, y es el que da el `frame_id` óptico a las imágenes.
+* Con `cameras:=false` (el valor por defecto) el mundo es idéntico al anterior.
+
+`verify_cameras` recibe las imágenes como lo haría un nodo de visión y comprueba: imagen (tamaño y
+codificación), marcos, `CameraInfo`, frecuencia, TF y marcadores ArUco. Los marcadores se detectan con la
+herramienta de calibración del proyecto (`surgical_assistant.extrinsics`), que también recupera la pose de la
+cámara: con 4 marcadores coplanares queda a 0,9 mm y 0,05° de la configurada. Los umbrales
+(`camera_check.py`) son provisionales.
+
+Resultados medidos (sin MoveIt cargado, 10 Hz): las dos cámaras pasan todas las comprobaciones, salvo el marcador
+M3 de `cam2` (ver oclusión), con errores del centro de los marcadores de 0,6 a 0,8 px (el desfase de medio píxel viene de la convención de coordenadas de
+Gazebo frente a la de OpenCV).
+
+Límites y hallazgos:
+
+* **Frecuencia.** Gazebo publica exactamente a la frecuencia configurada (se midió con `gz topic -f`), pero con
+  MoveIt en marcha el puente hacia ROS entrega solo el 80-90 %: 4,1-4,6 Hz de 5, 7,7-8,5 de 10 y 23-26 de 30.
+  Sin MoveIt llegaron 9,6-9,9 Hz de 10. Ampliar las colas del puente no lo mejoró. Los nodos de visión
+  procesan como máximo 5 Hz (`max_rate_hz`), por eso el valor por defecto es 5 Hz. El verificador avisa
+  cuando llega menos del 90 % y falla por debajo del 70 %. La causa de fondo (carga de CPU, DDS con mensajes
+  de 6 MB) no se investigó más.
+* **Oclusión.** Con el robot en su postura de espera, **el brazo tapa el marcador M3 desde `cam2`**. Para la
+  calibración conviene mover M3 o añadir otro marcador. El verificador lo trata como advertencia y exige al
+  menos 3 marcadores detectados.
+* **Visualización.** Las imágenes se inspeccionaron guardándolas con `--save` y abriéndolas. No se probó
+  `rqt_image_view` ni la ventana de Gazebo con las cámaras.
+* El `frame_id` de `link_base` supone que el origen del mundo de Gazebo coincide con él, como en la celda.
+* El brazo y las zonas aparecen en las imágenes; no hay profundidad ni mano simulada, así que los nodos de
+  detección de instrumentos y de mano no tienen aún con qué probarse (faltan sus modelos).
 
 ## Acoplar el gripper del equipo
 
@@ -309,8 +375,10 @@ Limitaciones de esta etapa:
 ## Limitaciones conocidas
 
 * Medidas de la celda, zonas, postura de espera y límites de trabajo son **provisionales**. La
-  zona de entrega (20 × 20 cm) es una marca elegida a falta de medidas.
-* Sin gripper, cámaras, voz ni visión. La mesa no tiene suelo ni patas (altura sin definir).
+  zona de instrumental (34 cm al frente × 30 cm de ancho) y la de entrega (28 × 26 cm, desde x = −0,065 m)
+  vienen del documento de disposición del banco (2026-12-16); la de entrega sigue siendo una marca modelada.
+* La mesa no tiene suelo ni patas (altura sin definir). Voz y visión (modelos de detección, mano y ASR) no se
+  ejecutan en este workspace.
 * El objeto de prueba solo existe en Gazebo: MoveIt no lo conoce y puede planificar a través de
   él. Su coeficiente de fricción no tiene efecto con el motor por defecto: contra la mesa,
   *bullet-featherstone* usa 1,0.
@@ -319,7 +387,9 @@ Limitaciones de esta etapa:
 * En Gazebo, con *bullet-featherstone*, J4 no pasa de unos 1,14 rad/s (coincide con el esfuerzo y
   el amortiguamiento del modelo; es una inferencia) y J6 se vuelve inestable al pedir 2 rad/s
   (causa no determinada). Con *DART*, J4 se queda en unos 0,18 rad/s.
-* `workspace_limits` empieza en x = 0,08 m y la zona de instrumental en x = 0,065 m.
+* `workspace_limits` (surgical_ws) va de x = 0,08 a 0,42 m y de y = −0,20 a 0,40 m, y no cubre toda la zona de
+  entrega actual (x desde −0,065 m, y hasta 0,43 m) ni empieza en x = 0,065 m de la de instrumental. No se
+  modificó: hay que decidirlo antes de usar el coordinador con movimiento.
 * `move_group` ha terminado en algunas sesiones con *segmentation fault* al apagar. Causa no
   investigada.
 * La mesa se publica al arrancar: si se reinicia `move_group` aparte, hay que volver a publicarla.

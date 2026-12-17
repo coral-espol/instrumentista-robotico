@@ -2,11 +2,12 @@
 
     ros2 launch surgical_cell_sim lite6_cell_gazebo.launch.py [gui:=false] [rviz:=false] [moveit:=false]
         [object:=true] [object_file:=/ruta/objeto.yaml] [gripper:=true] [gripper_file:=/ruta/g.yaml]
+        [cameras:=true] [camera_file:=/ruta/camera.yaml]
 
 No usar a la vez que lite6_cell_fake.launch.py. No se conecta a hardware real.
 """
 import os
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, mkdtemp
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -21,6 +22,8 @@ from uf_ros_lib.moveit_configs_builder import MoveItConfigsBuilder
 from uf_ros_lib.uf_robot_utils import generate_ros2_control_params_temp_file
 import yaml
 
+from surgical_cell_sim.camera import (bridge_config, load_cameras, sensors_plugin, tf_chain,
+                                      world_models, write_marker_textures)
 from surgical_cell_sim.cell import load_cell
 from surgical_cell_sim.gazebo import gz_commands, gz_executable, plugin_environment
 from surgical_cell_sim.grasp_object import build_object_sdf, load_object
@@ -52,8 +55,16 @@ def launch_setup(context, *args, **kwargs):
         object_file = LaunchConfiguration('object_file').perform(context)
         models = build_object_sdf(load_object(object_file), cell)
 
+    cameras, sensors = None, ''
+    if LaunchConfiguration('cameras').perform(context).lower() == 'true':
+        cameras = load_cameras(LaunchConfiguration('camera_file').perform(context))
+        textures = (write_marker_textures(cameras['markers'], mkdtemp(prefix='marcadores_'))
+                    if cameras['markers'] else None)
+        models += world_models(cameras, float(cell['table']['top_z']), textures)
+        sensors = sensors_plugin(cameras['render_engine'])
+
     with NamedTemporaryFile('w', prefix='celda_', suffix='.sdf', delete=False) as f:
-        f.write(build_world_sdf(cell, models))
+        f.write(build_world_sdf(cell, models, sensors))
         world = f.name
 
     if LaunchConfiguration('gripper').perform(context).lower() == 'true':
@@ -113,9 +124,29 @@ def launch_setup(context, *args, **kwargs):
         Node(package='ros_gz_bridge', executable='parameter_bridge', output='screen',
              arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']),
     ]
+    if cameras:
+        nodes += camera_actions(cameras)
     if LaunchConfiguration('moveit').perform(context).lower() == 'true':
         nodes += moveit_actions(context, moveit_config)
     return nodes
+
+
+def camera_actions(cameras):
+    """Puente Gazebo → ROS de imagen y CameraInfo, y las TF estáticas de cada cámara."""
+    bridge = Node(package='ros_gz_bridge', executable='parameter_bridge', name='camera_bridge',
+                  output='screen',
+                  parameters=[{'config_file': _write('camaras_', '.yaml', bridge_config(cameras))}])
+    transforms = []
+    for camera in cameras['cameras']:
+        for tf in tf_chain(cameras, camera):
+            x, y, z = (str(v) for v in tf['xyz'])
+            qx, qy, qz, qw = (str(v) for v in tf['quat'])
+            transforms.append(Node(
+                package='tf2_ros', executable='static_transform_publisher', output='screen',
+                name=f"tf_{tf['child']}",
+                arguments=['--x', x, '--y', y, '--z', z, '--qx', qx, '--qy', qy, '--qz', qz,
+                           '--qw', qw, '--frame-id', tf['parent'], '--child-frame-id', tf['child']]))
+    return [bridge, *transforms]
 
 
 def moveit_actions(context, moveit_config):
@@ -152,6 +183,9 @@ def generate_launch_description():
         # Gripper del equipo (config/gripper.yaml u otro archivo): requiere su Xacro.
         DeclareLaunchArgument('gripper', default_value='false'),
         DeclareLaunchArgument('gripper_file', default_value=''),
+        # Cámaras virtuales RGB monoculares (config/camera.yaml u otro archivo con el mismo formato).
+        DeclareLaunchArgument('cameras', default_value='false'),
+        DeclareLaunchArgument('camera_file', default_value=''),
         # Motor de física que usa el launch oficial de UFACTORY.
         DeclareLaunchArgument('physics_engine',
                               default_value='gz-physics-bullet-featherstone-plugin'),

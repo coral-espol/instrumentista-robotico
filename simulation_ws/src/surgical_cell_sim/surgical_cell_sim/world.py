@@ -29,8 +29,11 @@ def _zone_sdf(name, zone, size, center) -> str:
 """
 
 
-def build_world_sdf(cell: Dict, extra_models: str = '') -> str:
-    """extra_models: elementos <model> adicionales (p. ej. el objeto de prueba)."""
+def build_world_sdf(cell: Dict, extra_models: str = '', sensors_plugin: str = '') -> str:
+    """extra_models: elementos <model> adicionales (p. ej. el objeto de prueba).
+
+    sensors_plugin: <plugin> del sistema de sensores, solo si hay cámaras.
+    """
     table = cell['table']
     size, center = table_box(table)
     size_txt = ' '.join(f'{v:.6g}' for v in size)
@@ -47,7 +50,7 @@ def build_world_sdf(cell: Dict, extra_models: str = '') -> str:
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
-    <light type="directional" name="luz">
+{sensors_plugin}    <light type="directional" name="luz">
       <pose>0 0 3 0 0 0</pose>
       <direction>-0.3 0.2 -1</direction>
       <diffuse>0.9 0.9 0.9 1</diffuse>
